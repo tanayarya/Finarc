@@ -4,6 +4,7 @@ import { fail } from "@/lib/api";
 import { hasValidCronSecret } from "@/lib/machine-auth";
 import { runAllNotifications } from "@/lib/services/notifications";
 import { materializeDueRecurring } from "@/lib/services/recurring";
+import { recordPortfolioSnapshot } from "@/lib/services/investments";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export async function GET(req: NextRequest) {
   try {
     if (!hasValidCronSecret(req)) return fail("Invalid cron secret", 401);
     const materialized = await materializeDueRecurring();
+    await recordPortfolioSnapshot();
     const notifications = await runAllNotifications();
     return ok({ materialized, notifications });
   } catch (e) {
@@ -27,6 +29,7 @@ export async function POST(req: NextRequest) {
   try {
     if (!hasValidCronSecret(req)) return fail("Invalid cron secret", 401);
     const materialized = await materializeDueRecurring();
+    await recordPortfolioSnapshot();
     const notifications = await runAllNotifications();
     return ok({ materialized, notifications });
   } catch (e) {

@@ -654,6 +654,7 @@ async function getPortfolioHistory() {
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(-366)
     .map((point) => ({
+      dateKey: point.date.slice(0, 10),
       ...point,
       date: new Date(point.date).toLocaleDateString("en-US", {
         month: "short",

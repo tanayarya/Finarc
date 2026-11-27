@@ -2,7 +2,7 @@
 
 [Review the opening](https://www.figma.com/design/WXrskunGL8uEohZgQgvGYA/Finarc-Product-Case-Study?node-id=12-3)
 
-The opening direction was approved. Twenty sections now use the new direction in the same master. See holdings-networth-pass.md for the latest completed sections and the seven remaining section titles.
+The full story is complete. All 27 sections use the approved direction in the same master. See final-pass.md for the complete review, investor narrative, final section index and 26 UI insertion spaces. Earlier entries below record the historical design passes.
 
 * 12:3 / Hero / 1880 px tall
 * 12:16 / The commitment story / 1770 px tall

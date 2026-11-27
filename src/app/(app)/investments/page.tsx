@@ -62,7 +62,7 @@ interface PortfolioData {
   totalPnl: number;
   totalPnlPercent: number;
   holdings: HoldingItem[];
-  history: Array<{ date: string; invested: number; currentValue: number }>;
+  history: Array<{ date: string; dateKey?: string; invested: number; currentValue: number }>;
 }
 
 const TYPE_ICONS = {
@@ -335,8 +335,10 @@ function PortfolioGrowthChart({
   formatCurrency: (v: number | string | null | undefined) => string;
   formatCompactCurrency: (v: number | string | null | undefined) => string;
 }) {
+  const chartData = React.useMemo(() => fillPortfolioHistoryGaps(data), [data]);
   const hasHistory = data.length > 1;
-  const latest = data[data.length - 1];
+  const latest = chartData[chartData.length - 1];
+  const xAxisInterval = Math.max(0, Math.ceil(chartData.length / 6) - 1);
 
   return (
     <Card>
@@ -363,9 +365,9 @@ function PortfolioGrowthChart({
         )}
         <div className="h-[220px] w-full sm:h-[250px]">
           <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={data} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
+            <LineChart data={chartData} margin={{ top: 10, right: 8, left: -12, bottom: 0 }}>
               <CartesianGrid stroke="hsl(var(--border))" strokeDasharray="3 3" vertical={false} />
-              <XAxis dataKey="date" tickLine={false} axisLine={false} tickMargin={10} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
+              <XAxis dataKey="date" interval={xAxisInterval} minTickGap={28} tickLine={false} axisLine={false} tickMargin={10} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} />
               <YAxis tickFormatter={(value) => formatCompactCurrency(Number(value))} tickLine={false} axisLine={false} tick={{ fontSize: 11, fill: "hsl(var(--muted-foreground))" }} width={64} />
               <Tooltip
                 cursor={{ stroke: "hsl(var(--border))" }}
@@ -380,6 +382,42 @@ function PortfolioGrowthChart({
       </CardContent>
     </Card>
   );
+}
+
+function fillPortfolioHistoryGaps(data: PortfolioData["history"]) {
+  if (data.length === 0) return [];
+
+  const points = [...data]
+    .map((point) => ({ ...point, dateKey: point.dateKey ?? point.date }))
+    .sort((a, b) => a.dateKey.localeCompare(b.dateKey));
+  const byDay = new Map(points.map((point) => [point.dateKey, point]));
+  const start = new Date(`${points[0].dateKey}T00:00:00.000Z`);
+  const today = indiaCalendarDay();
+  const result: Array<PortfolioData["history"][number]> = [];
+  let latest = points[0];
+
+  for (let cursor = start; cursor <= today; cursor = new Date(cursor.getTime() + 86_400_000)) {
+    const dateKey = cursor.toISOString().slice(0, 10);
+    latest = byDay.get(dateKey) ?? latest;
+    result.push({
+      ...latest,
+      dateKey,
+      date: cursor.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }),
+    });
+  }
+
+  return result;
+}
+
+function indiaCalendarDay() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const value = (type: string) => parts.find((part) => part.type === type)?.value ?? "0";
+  return new Date(Date.UTC(Number(value("year")), Number(value("month")) - 1, Number(value("day"))));
 }
 
 function HoldingsList({

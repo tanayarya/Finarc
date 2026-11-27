@@ -117,7 +117,7 @@ export function EditHoldingDialog({
         tradeId: "latest", // special value — API will find latest trade
         ...(isAmountOnly
           ? { amount: Number(values.pricePerUnit) }
-          : { units: Number(values.units), pricePerUnit: Number(values.pricePerUnit) }),
+          : { units: Number(values.units), pricePerUnit: Number(values.pricePerUnit), editScope: "holding" }),
       });
       toast.success("Holding updated");
       onOpenChange(false);
@@ -140,7 +140,7 @@ export function EditHoldingDialog({
         <DialogHeader>
           <DialogTitle>Edit — {holding.name}</DialogTitle>
           <DialogDescription>
-            {holding.symbol} · {isRD ? "Update RD schedule." : isAmountOnly ? "Update invested amount." : "Update units or buy price."} {!isRD && "Linked transaction will be adjusted."}
+            {holding.symbol} · {isRD ? "Update RD schedule." : isAmountOnly ? "Update invested amount." : "Update total units or weighted average price."} {!isRD && "The latest purchase and linked transaction will be reconciled."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
@@ -163,14 +163,14 @@ export function EditHoldingDialog({
             </>
           ) : !isSingleAmount && (
             <div className="space-y-1.5">
-              <Label>Units</Label>
+              <Label>Total units</Label>
               <Input inputMode="decimal" {...form.register("units")} />
             </div>
           )}
           {!isRD && (
             <>
               <div className="space-y-1.5">
-                <Label>{isSingleAmount ? "Total amount" : "Average buy price"}</Label>
+                <Label>{isSingleAmount ? "Total amount" : "Weighted average buy price"}</Label>
                 <Input inputMode="decimal" {...form.register("pricePerUnit")} />
               </div>
               {holding.type === "BOND" ? (

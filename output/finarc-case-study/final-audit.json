@@ -1,0 +1,705 @@
+{
+  "verifiedAt": "2026-10-04",
+  "master": {
+    "id": "11:25",
+    "w": 1440,
+    "h": 67920
+  },
+  "count": 1059,
+  "counts": {
+    "FRAME": 286,
+    "TEXT": 541,
+    "RECTANGLE": 80,
+    "ELLIPSE": 48,
+    "VECTOR": 70,
+    "INSTANCE": 34
+  },
+  "sections": [
+    {
+      "num": 1,
+      "id": "12:3",
+      "name": "01 • Less money admin. More life.",
+      "h": 1880,
+      "textCount": 12,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Instrument Sans",
+        "Inter"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 2,
+      "id": "12:16",
+      "name": "02 • A balance tells you what is there.",
+      "h": 1770,
+      "textCount": 18,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 3,
+      "id": "12:39",
+      "name": "03 • One place. Every money moment.",
+      "h": 2490,
+      "textCount": 22,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 4,
+      "id": "12:54",
+      "name": "04 • A salary. A SIP. A life beyond both.",
+      "h": 1700,
+      "textCount": 15,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 5,
+      "id": "13:7",
+      "name": "05 • The question behind the product",
+      "h": 1430,
+      "textCount": 10,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 6,
+      "id": "14:27",
+      "name": "06 • One overview, a clearer next step",
+      "h": 2050,
+      "textCount": 17,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 7,
+      "id": "14:51",
+      "name": "07 • A small message, a useful record",
+      "h": 1930,
+      "textCount": 16,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 8,
+      "id": "14:70",
+      "name": "08 • Every movement has a place",
+      "h": 2070,
+      "textCount": 15,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 9,
+      "id": "14:92",
+      "name": "09 • The next purchase feels different",
+      "h": 2990,
+      "textCount": 18,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 10,
+      "id": "16:25",
+      "name": "10 • Rent. SIP. Repeat. Your month, remembered.",
+      "h": 2360,
+      "textCount": 27,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 11,
+      "id": "16:49",
+      "name": "11 • Your wealth is bigger than your watchlist.",
+      "h": 2770,
+      "textCount": 19,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 12,
+      "id": "16:65",
+      "name": "12 • A card swipe ends. The obligation stays.",
+      "h": 2480,
+      "textCount": 17,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 13,
+      "id": "16:83",
+      "name": "13 • Ask the question before you know which report to open.",
+      "h": 2270,
+      "textCount": 17,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 14,
+      "id": "16:98",
+      "name": "14 • Even the quiet balance has a story.",
+      "h": 2420,
+      "textCount": 18,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 15,
+      "id": "17:40",
+      "name": "15 • You earned it. Where did it go?",
+      "h": 2890,
+      "textCount": 25,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 16,
+      "id": "13:164",
+      "name": "16 • Follow the money. All the way through.",
+      "h": 2830,
+      "textCount": 21,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 17,
+      "id": "12:74",
+      "name": "17 • This month changed. Here is where.",
+      "h": 2870,
+      "textCount": 25,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 18,
+      "id": "13:14",
+      "name": "18 • The window opens. You hear about it.",
+      "h": 2980,
+      "textCount": 15,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 19,
+      "id": "13:44",
+      "name": "19 • Contributions. Coupons. Maturity.",
+      "h": 3290,
+      "textCount": 38,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 20,
+      "id": "13:143",
+      "name": "20 • Your net worth has a history.",
+      "h": 3080,
+      "textCount": 24,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 21,
+      "id": "14:11",
+      "name": "21 • Your financial life. Under your control.",
+      "h": 2870,
+      "textCount": 17,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 22,
+      "id": "17:67",
+      "name": "22 • Start with one account. Build the whole picture.",
+      "h": 3220,
+      "textCount": 21,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 23,
+      "id": "17:85",
+      "name": "23 • Trust grows when the numbers can be checked.",
+      "h": 3210,
+      "textCount": 31,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 24,
+      "id": "17:109",
+      "name": "24 • One record makes the next question easier.",
+      "h": 3190,
+      "textCount": 22,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 25,
+      "id": "17:130",
+      "name": "25 • Build the habit. Earn the next chapter.",
+      "h": 2860,
+      "textCount": 30,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 26,
+      "id": "17:152",
+      "name": "26 • Make room for your next move.",
+      "h": 2250,
+      "textCount": 13,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    },
+    {
+      "num": 27,
+      "id": "17:164",
+      "name": "27 • The story is clear. So is the evidence.",
+      "h": 1770,
+      "textCount": 18,
+      "over": [],
+      "overlap": [],
+      "clip": [],
+      "fonts": [
+        "Inter",
+        "Instrument Sans"
+      ],
+      "hyphens": [],
+      "shimmer": false
+    }
+  ],
+  "images": [
+    {
+      "id": "36:64",
+      "name": "Transparent lifestyle cutout",
+      "type": "FRAME",
+      "w": 536,
+      "h": 804,
+      "hash": "1126ec0265a81d4f44d98880e7926f950bd37a34"
+    },
+    {
+      "id": "39:53",
+      "name": "Transparent lifestyle cutout",
+      "type": "FRAME",
+      "w": 615,
+      "h": 922,
+      "hash": "1126ec0265a81d4f44d98880e7926f950bd37a34"
+    },
+    {
+      "id": "56:90",
+      "name": "Transparent lifestyle cutout",
+      "type": "FRAME",
+      "w": 724,
+      "h": 1086,
+      "hash": "1126ec0265a81d4f44d98880e7926f950bd37a34"
+    },
+    {
+      "id": "78:121",
+      "name": "Transparent lifestyle cutout",
+      "type": "FRAME",
+      "w": 682,
+      "h": 1023,
+      "hash": "1126ec0265a81d4f44d98880e7926f950bd37a34"
+    }
+  ],
+  "screenSpaces": [
+    {
+      "id": "36:73",
+      "name": "UI placeholder • Your dashboard goes here",
+      "w": 1236,
+      "h": 600
+    },
+    {
+      "id": "36:113",
+      "name": "UI placeholder • Add your overview UI",
+      "w": 726,
+      "h": 512
+    },
+    {
+      "id": "36:168",
+      "name": "UI placeholder • Add Telegram UI",
+      "w": 340,
+      "h": 700
+    },
+    {
+      "id": "39:107",
+      "name": "UI placeholder • Add your full dashboard screen",
+      "w": 1232,
+      "h": 755
+    },
+    {
+      "id": "40:51",
+      "name": "UI placeholder • Add Telegram conversation UI",
+      "w": 350,
+      "h": 754
+    },
+    {
+      "id": "40:90",
+      "name": "UI placeholder • Add transaction ledger UI",
+      "w": 1232,
+      "h": 690
+    },
+    {
+      "id": "45:90",
+      "name": "UI placeholder • Add budget overview or category detail UI",
+      "w": 1232,
+      "h": 683
+    },
+    {
+      "id": "50:75",
+      "name": "UI placeholder • Add recurring rules and upcoming payments UI",
+      "w": 792,
+      "h": 772
+    },
+    {
+      "id": "50:116",
+      "name": "UI placeholder • Add portfolio overview, allocation, and holdings UI",
+      "w": 1232,
+      "h": 696
+    },
+    {
+      "id": "51:61",
+      "name": "UI placeholder • Add credit card detail and statement UI",
+      "w": 744,
+      "h": 602
+    },
+    {
+      "id": "51:65",
+      "name": "UI placeholder • Add dues and settlement UI",
+      "w": 416,
+      "h": 602
+    },
+    {
+      "id": "51:87",
+      "name": "UI placeholder • Add AI conversation UI with a real question and answer",
+      "w": 802,
+      "h": 814
+    },
+    {
+      "id": "51:117",
+      "name": "UI placeholder • Add account activity and savings interest review UI",
+      "w": 722,
+      "h": 752
+    },
+    {
+      "id": "55:112",
+      "name": "UI placeholder • Add reports overview, total spending, and categories UI",
+      "w": 1232,
+      "h": 712
+    },
+    {
+      "id": "55:152",
+      "name": "UI placeholder • Add the complete Sankey cash flow report UI",
+      "w": 1232,
+      "h": 632
+    },
+    {
+      "id": "56:80",
+      "name": "UI placeholder • Add month on month comparison and category changes UI",
+      "w": 1232,
+      "h": 624
+    },
+    {
+      "id": "56:101",
+      "name": "UI placeholder • Add IPO alert settings or preview UI",
+      "w": 760,
+      "h": 604
+    },
+    {
+      "id": "56:105",
+      "name": "UI placeholder • Add the IPO alert digest UI",
+      "w": 384,
+      "h": 784
+    },
+    {
+      "id": "62:116",
+      "name": "UI placeholder • Add PF contribution history and deposit detail UI",
+      "w": 752,
+      "h": 642
+    },
+    {
+      "id": "62:120",
+      "name": "UI placeholder • Add bond interest review UI",
+      "w": 408,
+      "h": 642
+    },
+    {
+      "id": "63:86",
+      "name": "UI placeholder • Add net worth history with assets, liabilities, and investment filters UI",
+      "w": 1232,
+      "h": 807
+    },
+    {
+      "id": "71:76",
+      "name": "UI placeholder • Settings • Backup, export and AI sharing",
+      "w": 1232,
+      "h": 702
+    },
+    {
+      "id": "71:108",
+      "name": "UI placeholder • Create account • Opening balance",
+      "w": 408,
+      "h": 618
+    },
+    {
+      "id": "71:111",
+      "name": "UI placeholder • Account overview • Add the next record",
+      "w": 800,
+      "h": 618
+    },
+    {
+      "id": "72:101",
+      "name": "UI placeholder • Savings interest • Review and approval",
+      "w": 712,
+      "h": 710
+    },
+    {
+      "id": "72:141",
+      "name": "UI placeholder • Overview • Accounts, commitments, holdings and recent activity",
+      "w": 1232,
+      "h": 700
+    }
+  ],
+  "pending": [],
+  "finalCorrections": [
+    {
+      "id": "13:164",
+      "name": "16 • Follow the money. All the way through.",
+      "over": [],
+      "hyphens": [],
+      "text": [
+        {
+          "id": "55:136",
+          "text": "₹48,000",
+          "h": 54
+        },
+        {
+          "id": "55:145",
+          "text": "₹7,000",
+          "h": 54
+        },
+        {
+          "id": "55:147",
+          "text": "ILLUSTRATIVE FLOW • ₹1,00,000 income = ₹48,000 expenses + ₹20,000 debt + ₹25,000 investments + ₹7,000 retained.",
+          "h": 22
+        }
+      ]
+    },
+    {
+      "id": "12:74",
+      "name": "17 • This month changed. Here is where.",
+      "over": [],
+      "hyphens": [],
+      "text": [
+        {
+          "id": "56:78",
+          "text": "Compare income, expenses and categories.\nFind what drove the change before\nchanging the plan.",
+          "h": 108
+        }
+      ]
+    },
+    {
+      "id": "17:130",
+      "name": "25 • Build the habit. Earn the next chapter.",
+      "over": [],
+      "hyphens": [],
+      "text": []
+    },
+    {
+      "id": "17:152",
+      "name": "26 • Make room for your next move.",
+      "over": [],
+      "hyphens": [],
+      "text": []
+    },
+    {
+      "id": "17:164",
+      "name": "27 • The story is clear. So is the evidence.",
+      "over": [],
+      "hyphens": [],
+      "text": []
+    }
+  ],
+  "visualReview": "All 27 sections reviewed; affected five sections rechecked after targeted fixes",
+  "completedSections": 27
+}

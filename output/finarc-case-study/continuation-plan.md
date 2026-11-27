@@ -1,12 +1,12 @@
 # Finarc product story continuation
 
-Updated October 3, 2026.
+Completed October 4, 2026.
 
 [Open the new sections in Figma](https://www.figma.com/design/WXrskunGL8uEohZgQgvGYA/Finarc-Product-Case-Study?node-id=16-25)
 
-20 of 27 sections now use the approved refreshed direction. Seven sections retain their earlier compositions and await refinement. See holdings-networth-pass.md for the latest pass and remaining titles. The section 15 through 20 plan below is now completed. Master 11:25 is preserved at 1440 pixels wide.
+All 27 sections are complete. No sections remain pending. See final-pass.md for the full editorial review, investor narrative and UI insertion guide. Master 11:25 is preserved at 1440 × 67920 pixels. Earlier entries below record previous passes.
 
-## Completed in this pass
+## Earlier portfolio and commitments pass
 
 | Section | Title | Node | Height |
 | --- | --- | --- | --- |
@@ -31,33 +31,13 @@ The preceding budget copy now describes weekly, monthly, and yearly planning ins
 | AI conversation | 51:87 | 802 × 814 |
 | Account activity and savings interest review | 51:117 | 722 × 752 |
 
-## Pending sections
+## Completed closing sections
 
-15. **You earned it. Where did it go?** Total recorded spending, income, category breakdowns, and account activity. Figma node 17:40.
-
-16. **Follow the money. All the way through.** Sankey flow from income into spending, debt, investments, and retained money. Figma node 13:164.
-
-17. **This month changed. Here is where.** Month on month comparison of income, spending, savings, and category shifts. Figma node 12:74.
-
-18. **The window opens. You hear about it.** Current and upcoming Indian IPO alerts, application dates, and source context. Figma node 13:14.
-
-19. **Contributions. Coupons. Maturity.** PF contributions, bond interest reviews, deposits, and the life of a holding. Figma node 13:44.
-
-20. **Your net worth has a history.** Assets, liabilities, asset distribution, and the changing net worth picture. Figma node 13:143.
-
-21. **Your financial life. Under your control.** Self hosting, data ownership, exports, and optional AI sharing. Figma node 14:11.
-
-22. **Start with one account. Build the whole picture.** A practical setup story from opening balances to accounts, records, and holdings. Figma node 17:67.
-
-23. **Trust grows when the numbers can be checked.** Validation scenarios for transfers, card repayments, scheduled entries, and interest reviews. Figma node 17:85.
-
-24. **One record makes the next question easier.** The product thesis connecting daily capture, reports, portfolio insight, and repeat value. Figma node 17:109.
-
-25. **A clearer today. A more capable tomorrow.** A proposed roadmap with priorities distinguished from current capabilities. Figma node 17:130.
+25. **Build the habit. Earn the next chapter.** Roadmap, proposed acquisition and revenue paths, and pilot evidence. Figma node 17:130.
 
 26. **Make room for your next move.** A closing invitation that brings the complete money story back to everyday life. Figma node 17:152.
 
-27. **Sources, screen spaces, and proof.** Product sources, the UI insertion guide, and the status of illustrative examples. Figma node 17:164.
+27. **The story is clear. So is the evidence.** Product evidence, 26 UI spaces and the distinction between examples and validated outcomes. Figma node 17:164.
 
 ## Product evidence
 
