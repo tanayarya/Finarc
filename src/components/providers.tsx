@@ -26,7 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
               {children}
             </ConfirmProvider>
           </CurrencyProvider>
-          <Toaster richColors position="top-right" />
+          <Toaster />
         </TooltipProvider>
       </SWRConfig>
     </NextThemesProvider>

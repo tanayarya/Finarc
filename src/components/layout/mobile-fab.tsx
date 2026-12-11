@@ -11,11 +11,11 @@ export function MobileFab() {
     <>
       <Button
         size="icon"
-        className="safe-area-fab fixed right-4 z-40 h-12 w-12 rounded-full shadow-lg md:hidden"
+        className="safe-area-fab group fixed right-4 z-40 h-14 w-14 rounded-[20px] shadow-float active:scale-90 md:hidden [&_svg]:size-6"
         onClick={() => setOpen(true)}
         aria-label="Add transaction"
       >
-        <Plus className="h-5 w-5" />
+        <Plus className="transition-transform duration-300 group-active:rotate-90" />
       </Button>
       <TransactionDialog open={open} onOpenChange={setOpen} />
     </>

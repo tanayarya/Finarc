@@ -1,6 +1,8 @@
 import { NextRequest } from "next/server";
 import { ok, fail, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { totalsForRange } from "@/lib/finance/analytics";
+import { rangeForKind } from "@/lib/finance/dates";
 
 export const dynamic = "force-dynamic";
 
@@ -78,18 +80,9 @@ async function buildContext(shareDetails: boolean): Promise<string> {
     }
   } else {
     // Only aggregates
-    const thisMonth = new Date();
-    thisMonth.setDate(1);
-    const txns = await prisma.transaction.findMany({
-      where: { occurredAt: { gte: thisMonth } },
-      select: { type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
-    });
-    let income = 0, expense = 0;
-    for (const t of txns) {
-      if (t.trade) continue;
-      if (t.type === "INCOME" && t.account?.type !== "CREDIT") income += Number(t.amount);
-      if (t.type === "EXPENSE") expense += Number(t.amount);
-    }
+    // Same totals as the dashboard (skips investment flows and money lent or borrowed).
+    const month = await totalsForRange(rangeForKind("MONTH"));
+    const income = month.income.toNumber(), expense = month.expense.toNumber();
     ctx += `\nTHIS MONTH SUMMARY: Income=${income.toFixed(0)}, Expenses=${expense.toFixed(0)}, Net=${(income - expense).toFixed(0)}\n`;
   }
 

@@ -23,6 +23,7 @@ export async function GET() {
       ]);
 
     const dues = await prisma.due.findMany();
+    const portfolioSnapshots = await prisma.portfolioSnapshot.findMany();
 
     const payload = {
       format: BACKUP_FORMAT,
@@ -40,6 +41,7 @@ export async function GET() {
         dues: dues.length,
         settings: settings.length,
         vaultDocuments: vaultDocuments.length,
+        portfolioSnapshots: portfolioSnapshots.length,
       },
       data: {
         accounts: serializeRows(accounts),
@@ -52,6 +54,7 @@ export async function GET() {
         dues: serializeRows(dues),
         settings: serializeRows(settings),
         vaultDocuments: vaultDocuments.map(serializeVaultDocument),
+        portfolioSnapshots: serializeRows(portfolioSnapshots),
       },
     };
 

@@ -3,6 +3,7 @@ import { ok, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { createTransaction } from "@/lib/services/transactions";
 import { serialize } from "@/lib/serialize";
+import { readDueLinks } from "@/lib/finance/due-links";
 import { TransactionType, type Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -96,7 +97,11 @@ export async function GET(req: NextRequest) {
       }
     }
 
-    return ok({ items: serialize(items), total, take, skip, runningBalances });
+    // Mark money lent or borrowed so lists can keep it out of spending and income.
+    const dueLinks = await readDueLinks();
+    const rows = serialize(items).map((item) => ({ ...item, dueId: dueLinks.get(item.id) ?? null }));
+
+    return ok({ items: rows, total, take, skip, runningBalances });
   } catch (e) {
     return handleError(e);
   }

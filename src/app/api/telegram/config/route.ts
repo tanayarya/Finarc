@@ -12,6 +12,8 @@ export async function GET() {
     const notifyBudget = (await prisma.appSetting.findUnique({ where: { key: "notifyBudgetExceeded" } }))?.value === "true";
     const notifyRecurring = (await prisma.appSetting.findUnique({ where: { key: "notifyRecurringDue" } }))?.value === "true";
     const notifyLowBalance = (await prisma.appSetting.findUnique({ where: { key: "notifyLowBalance" } }))?.value === "true";
+    const notifyDues = (await prisma.appSetting.findUnique({ where: { key: "notifyDuesDue" } }))?.value === "true";
+    const notifyWeekly = (await prisma.appSetting.findUnique({ where: { key: "notifyWeeklySummary" } }))?.value === "true";
     const botInput = (await prisma.appSetting.findUnique({ where: { key: "telegramBotInput" } }))?.value === "true";
     const webhookUrl = (await prisma.appSetting.findUnique({ where: { key: "telegramWebhookUrl" } }))?.value ?? "";
 
@@ -20,7 +22,7 @@ export async function GET() {
       chatId,
       configured: Boolean(botToken && chatId),
       webhookUrl,
-      notifications: { creditDue: notifyCredit, budgetExceeded: notifyBudget, recurringDue: notifyRecurring, lowBalance: notifyLowBalance, botInput },
+      notifications: { creditDue: notifyCredit, budgetExceeded: notifyBudget, recurringDue: notifyRecurring, lowBalance: notifyLowBalance, duesDue: notifyDues, weeklySummary: notifyWeekly, botInput },
     });
   } catch (e) {
     return handleError(e);
@@ -71,6 +73,14 @@ export async function PATCH(req: NextRequest) {
         where: { key: "notifyLowBalance" },
         update: { value: String(body.notifyLowBalance) },
         create: { key: "notifyLowBalance", value: String(body.notifyLowBalance) },
+      });
+    }
+    for (const key of ["notifyDuesDue", "notifyWeeklySummary"] as const) {
+      if (body[key] === undefined) continue;
+      await prisma.appSetting.upsert({
+        where: { key },
+        update: { value: String(body[key]) },
+        create: { key, value: String(body[key]) },
       });
     }
     if (body.telegramBotInput !== undefined) {

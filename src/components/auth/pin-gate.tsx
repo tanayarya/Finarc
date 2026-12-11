@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { startAuthentication } from "@simplewebauthn/browser";
+import { useSWRConfig } from "swr";
 import { KeyRound, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,10 +57,14 @@ export function PinGate({ children }: Props) {
     void checkSession();
   }, []);
 
+  const { mutate } = useSWRConfig();
   const markAuthenticated = React.useCallback(() => {
     sessionStorage.setItem(SESSION_KEY, "true");
     setAuthenticated(true);
-  }, []);
+    // Anything requested while locked (e.g. the currency setting) was refused;
+    // fetch it again now that the session is valid.
+    void mutate(() => true);
+  }, [mutate]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

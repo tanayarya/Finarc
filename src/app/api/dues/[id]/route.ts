@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { ok, fail, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
-import { Decimal } from "decimal.js";
+import { settleDue } from "@/lib/services/dues";
 
 export const dynamic = "force-dynamic";
 
@@ -14,45 +14,8 @@ export async function PATCH(req: NextRequest, ctx: { params: { id: string } }) {
 
     // Settle (full or partial)
     if (body.action === "settle") {
-      const settleAmount = new Decimal(body.amount ?? due.amount.toString());
-      const currentSettled = new Decimal(due.amountSettled.toString());
-      const totalAmount = new Decimal(due.amount.toString());
-      const newSettled = currentSettled.plus(settleAmount);
-      const isFullySettled = newSettled.greaterThanOrEqualTo(totalAmount);
-
-      // Create the return transaction
-      if (due.type === "RECEIVABLE") {
-        // Money coming back to you
-        await prisma.transaction.create({
-          data: {
-            type: "INCOME",
-            amount: settleAmount.toFixed(2),
-            occurredAt: new Date(),
-            description: `Received from ${due.personName}${due.description ? ` — ${due.description}` : ""}`,
-            accountId: due.accountId,
-          },
-        });
-      } else {
-        // You're paying back
-        await prisma.transaction.create({
-          data: {
-            type: "EXPENSE",
-            amount: settleAmount.toFixed(2),
-            occurredAt: new Date(),
-            description: `Paid back to ${due.personName}${due.description ? ` — ${due.description}` : ""}`,
-            accountId: due.accountId,
-          },
-        });
-      }
-
-      const updated = await prisma.due.update({
-        where: { id: ctx.params.id },
-        data: {
-          amountSettled: newSettled.toFixed(2),
-          status: isFullySettled ? "SETTLED" : "PARTIAL",
-          settledAt: isFullySettled ? new Date() : null,
-        },
-      });
+      const settled = await settleDue(due.id, body.amount);
+      const updated = settled!.due;
 
       return ok(serialize(updated));
     }

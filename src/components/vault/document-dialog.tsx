@@ -112,8 +112,8 @@ export function DocumentDialog({ open, onOpenChange, document, references, onSav
             <div className="space-y-2">
               <Label>Document</Label>
               <input ref={inputRef} type="file" className="sr-only" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.doc,.docx,.txt" onChange={(e) => onFile(e.target.files?.[0] ?? null)} />
-              <button type="button" onClick={() => inputRef.current?.click()} className={cn("flex w-full items-center gap-3 rounded-md border border-dashed px-4 py-4 text-left transition-colors hover:bg-muted/40", file && "border-emerald-500/50 bg-emerald-500/5")}>
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">{file ? <Paperclip className="h-4 w-4" /> : <FileUp className="h-4 w-4" />}</span>
+              <button type="button" onClick={() => inputRef.current?.click()} className={cn("flex w-full items-center gap-3 rounded-2xl border border-dashed border-border px-4 py-4 text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", file && "border-brand/50 bg-brand/5")}>
+                <span className={cn("flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground", file && "bg-brand/10 text-brand")}>{file ? <Paperclip className="h-4 w-4" /> : <FileUp className="h-4 w-4" />}</span>
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-medium">{file ? file.name : "Choose a receipt, statement, or note"}</span>
                   <span className="mt-0.5 block text-xs text-muted-foreground">PDF, images, Word, or text · up to 4 MB</span>

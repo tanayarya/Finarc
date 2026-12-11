@@ -11,22 +11,33 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+export type NavSection = "overview" | "money" | "plan" | "system";
+
 export interface NavItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  /** Groups items under a heading in the expanded sidebar. */
+  section?: NavSection;
 }
 
+export const navSectionLabels: Record<NavSection, string> = {
+  overview: "Overview",
+  money: "Money",
+  plan: "Plan & grow",
+  system: "System",
+};
+
 export const navItems: NavItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/accounts", label: "Accounts", icon: Wallet },
-  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight },
-  { href: "/recurring", label: "Recurring", icon: Repeat },
-  { href: "/budgets", label: "Budgets", icon: PieChart },
-  { href: "/investments", label: "Investments", icon: ChartNoAxesCombined },
-  { href: "/vault", label: "Vault", icon: FolderLock },
-  { href: "/reports", label: "Reports", icon: FileBarChart },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "Dashboard", icon: LayoutDashboard, section: "overview" },
+  { href: "/accounts", label: "Accounts", icon: Wallet, section: "money" },
+  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight, section: "money" },
+  { href: "/recurring", label: "Recurring", icon: Repeat, section: "money" },
+  { href: "/budgets", label: "Budgets", icon: PieChart, section: "plan" },
+  { href: "/investments", label: "Investments", icon: ChartNoAxesCombined, section: "plan" },
+  { href: "/vault", label: "Vault", icon: FolderLock, section: "plan" },
+  { href: "/reports", label: "Reports", icon: FileBarChart, section: "plan" },
+  { href: "/settings", label: "Settings", icon: Settings, section: "system" },
 ];
 
 // Used for mobile bottom nav (subset — 5 most used)
@@ -37,3 +48,7 @@ export const mobileNavItems: NavItem[] = [
   navItems[3], // Recurring
   navItems[7], // Reports
 ];
+
+export function isNavActive(pathname: string, href: string) {
+  return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");
+}

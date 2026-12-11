@@ -8,6 +8,7 @@ import {
 } from "@/lib/finance/analytics";
 import { prisma } from "@/lib/prisma";
 import { computeBudgetProgress } from "@/lib/finance/budgets";
+import { readDueLinks } from "@/lib/finance/due-links";
 
 export const dynamic = "force-dynamic";
 
@@ -22,15 +23,16 @@ export async function GET(req: NextRequest) {
       to: toStr ? new Date(toStr) : undefined,
     });
 
-    const [totals, series, byCategory, budgets, byAccount] = await Promise.all([
+    const [totals, series, byCategory, budgets, byAccount, dueLinks] = await Promise.all([
       totalsForRange(range),
       incomeExpenseSeries(range),
       categoryBreakdown(range),
       computeBudgetProgress(),
       prisma.transaction.findMany({
         where: { occurredAt: { gte: range.from, lte: range.to }, accountId: { not: null } },
-        select: { accountId: true, type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
+        select: { id: true, accountId: true, type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
       }),
+      readDueLinks(),
     ]);
 
     const accounts = await prisma.account.findMany({ where: { archived: false } });
@@ -38,7 +40,7 @@ export async function GET(req: NextRequest) {
 
     const accountPerformance = Array.from(
       byAccount.reduce<Map<string, { income: number; expense: number }>>((acc, row) => {
-        if (row.trade) return acc;
+        if (row.trade || dueLinks.has(row.id)) return acc;
         const id = row.accountId!;
         const cur = acc.get(id) ?? { income: 0, expense: 0 };
         if (row.type === "INCOME" && row.account?.type !== "CREDIT") cur.income += Number(row.amount);

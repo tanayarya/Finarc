@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { readDueLinks } from "./due-links";
 import { add, ratio, sub, toMoney, ZERO, type Money } from "@/lib/money";
 import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
 import type { Budget, Category, BudgetPeriod } from "@prisma/client";
@@ -59,15 +60,20 @@ export async function computeBudgetProgress(
 
   // Fetch the needed expense rows once. The former per-budget query pattern
   // becomes noticeably slow across a remote serverless database connection.
-  const expenses = await prisma.transaction.findMany({
-    where: {
-      type: "EXPENSE",
-      categoryId: { in: budgets.map((budget) => budget.categoryId) },
-      occurredAt: { gte: rangeStart, lte: rangeEnd },
-      trade: null,
-    },
-    select: { amount: true, categoryId: true, occurredAt: true },
-  });
+  const [rows, dueLinks] = await Promise.all([
+    prisma.transaction.findMany({
+      where: {
+        type: "EXPENSE",
+        categoryId: { in: budgets.map((budget) => budget.categoryId) },
+        occurredAt: { gte: rangeStart, lte: rangeEnd },
+        trade: null,
+      },
+      select: { id: true, amount: true, categoryId: true, occurredAt: true },
+    }),
+    readDueLinks(),
+  ]);
+  // A loan repaid to someone is not spending, even if it was given a category.
+  const expenses = rows.filter((row) => !dueLinks.has(row.id));
 
   const result: BudgetProgress[] = [];
   for (const { budget, start, end } of windows) {

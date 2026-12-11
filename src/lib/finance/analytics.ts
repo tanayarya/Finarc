@@ -9,6 +9,7 @@ import {
   financeMonthLabel,
   type DateRange,
 } from "./dates";
+import { readDueLinks, type DueLinks } from "./due-links";
 
 export interface SeriesPoint {
   date: string; // ISO date or month label
@@ -33,17 +34,39 @@ export interface AccountShare {
   share: number;
 }
 
-export async function totalsForRange(range: DateRange) {
-  const txns = await prisma.transaction.findMany({
-    where: { occurredAt: { gte: range.from, lte: range.to } },
-    select: { type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
-  });
+/* ── The income/spending rule every total shares ─────────────────────────── */
+
+export interface FlowRow {
+  id?: string;
+  type: string;
+  amount: unknown;
+  account?: { type: string } | null;
+  trade?: unknown;
+}
+
+/**
+ * Whether a transaction counts as income, spending, or neither:
+ *   • investment buys/sales/payouts (trade-linked) are neither;
+ *   • money lent to or borrowed from someone, and its repayment, is neither;
+ *   • income landing on a credit card is a refund, not income;
+ *   • transfers and card/loan payments only move money between your accounts.
+ */
+export function flowOf(t: FlowRow, dueLinks?: DueLinks): "income" | "expense" | null {
+  if (t.trade) return null;
+  if (t.id && dueLinks?.has(t.id)) return null;
+  if (t.type === "INCOME" && t.account?.type !== "CREDIT") return "income";
+  if (t.type === "EXPENSE") return "expense";
+  return null;
+}
+
+/** Income, spending, net and savings rate (net ÷ income; 0 when there's no income). */
+export function summariseFlows(rows: FlowRow[], dueLinks?: DueLinks) {
   let income = ZERO;
   let expense = ZERO;
-  for (const t of txns) {
-    if (t.trade) continue;
-    if (t.type === "INCOME" && t.account?.type !== "CREDIT") income = add(income, t.amount);
-    else if (t.type === "EXPENSE") expense = add(expense, t.amount);
+  for (const t of rows) {
+    const flow = flowOf(t, dueLinks);
+    if (flow === "income") income = add(income, t.amount as Money);
+    else if (flow === "expense") expense = add(expense, t.amount as Money);
   }
   return {
     income,
@@ -53,12 +76,27 @@ export async function totalsForRange(range: DateRange) {
   };
 }
 
+export async function totalsForRange(range: DateRange) {
+  const [txns, dueLinks] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { occurredAt: { gte: range.from, lte: range.to } },
+      select: { id: true, type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
+    }),
+    readDueLinks(),
+  ]);
+  return summariseFlows(txns, dueLinks);
+}
+
 export async function incomeExpenseSeries(range: DateRange): Promise<SeriesPoint[]> {
-  const txns = await prisma.transaction.findMany({
-    where: { occurredAt: { gte: range.from, lte: range.to } },
-    select: { type: true, amount: true, occurredAt: true, account: { select: { type: true } }, trade: { select: { id: true } } },
-    orderBy: { occurredAt: "asc" },
-  });
+  const [rows, dueLinks] = await Promise.all([
+    prisma.transaction.findMany({
+      where: { occurredAt: { gte: range.from, lte: range.to } },
+      select: { id: true, type: true, amount: true, occurredAt: true, account: { select: { type: true } }, trade: { select: { id: true } } },
+      orderBy: { occurredAt: "asc" },
+    }),
+    readDueLinks(),
+  ]);
+  const txns = rows.filter((t) => !dueLinks.has(t.id));
 
   const useDaily = range.kind === "WEEK" || range.kind === "MONTH" || (range.kind === "CUSTOM" && diffDays(range.from, range.to) <= 45);
 
@@ -104,29 +142,32 @@ function sumTransactionsByKey(
   getKey: (date: Date) => string
 ) {
   return txns.reduce<Map<string, { income: number; expense: number }>>((acc, t) => {
-    if (t.trade) return acc;
+    const flow = flowOf(t);
+    if (!flow) return acc;
     const key = getKey(t.occurredAt);
     const point = acc.get(key) ?? { income: 0, expense: 0 };
-    if (t.type === "INCOME" && t.account?.type !== "CREDIT") point.income += Number(t.amount);
-    if (t.type === "EXPENSE") point.expense += Number(t.amount);
+    point[flow] += Number(t.amount);
     acc.set(key, point);
     return acc;
   }, new Map());
 }
 
 export async function categoryBreakdown(range: DateRange): Promise<CategoryShare[]> {
-  const txns = await prisma.transaction.findMany({
-    where: {
-      type: "EXPENSE",
-      occurredAt: { gte: range.from, lte: range.to },
-      categoryId: { not: null },
-      trade: null,
-    },
-    select: { amount: true, category: true, categoryId: true },
-  });
+  const [txns, dueLinks] = await Promise.all([
+    prisma.transaction.findMany({
+      where: {
+        type: "EXPENSE",
+        occurredAt: { gte: range.from, lte: range.to },
+        categoryId: { not: null },
+        trade: null,
+      },
+      select: { id: true, amount: true, category: true, categoryId: true },
+    }),
+    readDueLinks(),
+  ]);
   const totals = new Map<string, { name: string; color: string | null; amount: number }>();
   for (const t of txns) {
-    if (!t.categoryId || !t.category) continue;
+    if (!t.categoryId || !t.category || dueLinks.has(t.id)) continue;
     const prev = totals.get(t.categoryId) ?? {
       name: t.category.name,
       color: t.category.color,

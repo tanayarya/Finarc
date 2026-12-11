@@ -73,7 +73,7 @@ export function AIChatPopup() {
       {!open && (
         <Button
           onClick={() => setOpen(true)}
-          className="fixed bottom-36 right-4 z-50 h-12 w-12 rounded-full shadow-lg md:bottom-8 md:right-8"
+          className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] right-5 z-50 h-12 w-12 rounded-full bg-card text-foreground shadow-float ring-1 ring-border hover:bg-card md:bottom-8 md:right-8 md:h-14 md:w-14 md:bg-primary md:text-primary-foreground md:ring-0 md:hover:bg-primary/90"
           size="icon"
           aria-label="Open AI chat"
         >
@@ -82,7 +82,7 @@ export function AIChatPopup() {
       )}
 
       {open && (
-        <div className="fixed bottom-4 right-4 z-50 flex h-[500px] w-[380px] max-w-[calc(100vw-2rem)] flex-col rounded-xl border bg-background shadow-2xl md:bottom-8 md:right-8">
+        <div className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] right-4 z-50 flex h-[min(520px,calc(100dvh-6rem))] w-[380px] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-[24px] border bg-card shadow-float animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-4 duration-300 md:bottom-8 md:right-8">
           <div className="flex items-center justify-between border-b px-4 py-3">
             <div>
               <p className="text-sm font-semibold">Finarc AI</p>
@@ -92,7 +92,7 @@ export function AIChatPopup() {
               <Button variant="ghost" size="icon" className="h-8 w-8" onClick={onClear} aria-label="Clear chat">
                 <Trash2 className="h-3.5 w-3.5" />
               </Button>
-              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setOpen(false)}>
+              <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setOpen(false)} aria-label="Close AI chat">
                 <X className="h-4 w-4" />
               </Button>
             </div>
@@ -102,7 +102,7 @@ export function AIChatPopup() {
             {messages.map((msg, i) => (
               <div key={i} className={cn("flex", msg.role === "user" ? "justify-end" : "justify-start")}>
                 <div className={cn(
-                  "max-w-[85%] rounded-lg px-3 py-2 text-sm",
+                  "max-w-[85%] rounded-2xl px-3.5 py-2 text-sm",
                   msg.role === "user"
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted text-foreground"

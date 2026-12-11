@@ -5,6 +5,7 @@ import { accountCreateSchema, accountUpdateSchema } from "@/lib/validators";
 import { computeAccountBalance } from "@/lib/finance/balances";
 import { toMoney, ZERO } from "@/lib/money";
 import type { DateRange } from "@/lib/finance/dates";
+import { readDueLinks, type DueLinks } from "@/lib/finance/due-links";
 
 export interface AccountPeriodInsights {
   range: { kind: DateRange["kind"]; from: Date; to: Date; label: string };
@@ -95,7 +96,7 @@ export async function getAccountDetails(id: string, range?: DateRange) {
   const accountTransactionsWhere = {
     OR: [{ accountId: id }, { fromAccountId: id }, { toAccountId: id }],
   };
-  const [balance, recentTxns, periodTransactions] = await Promise.all([
+  const [balance, recentTxns, periodTransactions, dueLinks] = await Promise.all([
     computeAccountBalance(id),
     prisma.transaction.findMany({
       where: accountTransactionsWhere,
@@ -112,6 +113,7 @@ export async function getAccountDetails(id: string, range?: DateRange) {
             ],
           },
           select: {
+            id: true,
             type: true,
             amount: true,
             accountId: true,
@@ -124,16 +126,18 @@ export async function getAccountDetails(id: string, range?: DateRange) {
           },
         })
       : Promise.resolve([]),
+    readDueLinks(),
   ]);
 
   const insights = range && (account.type === "SAVINGS" || account.type === "CREDIT")
-    ? buildAccountPeriodInsights(account.type, id, range, periodTransactions)
+    ? buildAccountPeriodInsights(account.type, id, range, periodTransactions, dueLinks)
     : null;
 
   return { account, balance: balance.toFixed(2), recentTransactions: recentTxns, insights };
 }
 
 type InsightTransaction = {
+  id: string;
   type: string;
   amount: Prisma.Decimal;
   accountId: string | null;
@@ -149,7 +153,8 @@ function buildAccountPeriodInsights(
   accountType: "SAVINGS" | "CREDIT",
   accountId: string,
   range: DateRange,
-  transactions: InsightTransaction[]
+  transactions: InsightTransaction[],
+  dueLinks: DueLinks = new Map()
 ): AccountPeriodInsights {
   let totalCredits = ZERO;
   let totalDebits = ZERO;
@@ -162,6 +167,8 @@ function buildAccountPeriodInsights(
 
   for (const transaction of transactions) {
     const amount = toMoney(transaction.amount);
+    // Money lent or borrowed still counts as credited/debited, but not as income or spend.
+    const isDue = dueLinks.has(transaction.id);
     const isIncome = transaction.type === "INCOME" && transaction.accountId === accountId;
     const isExpense = transaction.type === "EXPENSE" && transaction.accountId === accountId;
     const isTransferIn = transaction.type === "TRANSFER" && transaction.toAccountId === accountId;
@@ -171,16 +178,16 @@ function buildAccountPeriodInsights(
 
     if (accountType === "SAVINGS") {
       if (isIncome) {
-        incomeReceived = incomeReceived.plus(amount);
+        if (!isDue) incomeReceived = incomeReceived.plus(amount);
         totalCredits = totalCredits.plus(amount);
         if (transaction.notes?.startsWith("SAVINGS_INTEREST:")) interestCredited = interestCredited.plus(amount);
       }
       if (isTransferIn) totalCredits = totalCredits.plus(amount);
       if (isExpense || isTransferOut || isPaymentOut) totalDebits = totalDebits.plus(amount);
     } else {
-      if (isExpense) cardSpend = cardSpend.plus(amount);
+      if (isExpense && !isDue) cardSpend = cardSpend.plus(amount);
       if (isCardPayment) paymentsReceived = paymentsReceived.plus(amount);
-      if (isIncome) refundsReceived = refundsReceived.plus(amount);
+      if (isIncome && !isDue) refundsReceived = refundsReceived.plus(amount);
     }
 
     if (isExpense && !transaction.trade && transaction.categoryId && transaction.category) {

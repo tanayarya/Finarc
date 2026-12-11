@@ -9,13 +9,20 @@ import { CommandPalette } from "@/components/layout/command-palette";
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <PinGate>
-      <div className="flex min-h-screen w-full overflow-x-hidden">
+      {/* Window shell: black in both themes (md+); the nav and top bar sit on it
+          and pages render inside a rounded panel in the page theme. */}
+      <div className="flex h-dvh w-full overflow-hidden bg-background md:bg-shell">
         <Sidebar />
-        <div className="flex min-w-0 flex-1 flex-col h-screen overflow-hidden">
+        <div className="flex min-w-0 flex-1 flex-col">
           <TopBar />
-          <main className="safe-area-content-bottom flex-1 overflow-y-auto overflow-x-hidden px-4 pb-24 pt-4 md:px-6 md:pb-8">
-            <div className="mx-auto w-full max-w-7xl overflow-x-hidden">{children}</div>
-          </main>
+          <div className="min-h-0 flex-1 md:pb-3 md:pr-3">
+            <main
+              id="main-content"
+              className="app-scroll safe-area-content-bottom h-full overflow-y-auto overflow-x-hidden px-4 pt-4 md:rounded-panel md:bg-background md:px-6 md:pb-8 md:pt-6 md:shadow-card lg:px-8"
+            >
+              <div className="mx-auto w-full max-w-[1480px]">{children}</div>
+            </main>
+          </div>
           <MobileBottomNav />
           <MobileFab />
         </div>

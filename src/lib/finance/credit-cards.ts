@@ -27,6 +27,19 @@ export function statementDateForDueDate(dueDate: Date, statementDay: number, due
   return withBillingDay(statementMonth, clampBillingDay(statementDay));
 }
 
+/**
+ * The statement a payment made on `paymentDate` settles: the one whose due date
+ * is next. Between a due date and the next statement date that statement hasn't
+ * been issued yet, so the payment belongs to the last one issued instead
+ * (paying it then is late, not an early payment of unbilled spend).
+ */
+export function statementDateForPayment(paymentDate: Date, statementDay: number, dueDay: number) {
+  const dueDate = nextCreditDueDate(dueDay, paymentDate);
+  const statementDate = statementDateForDueDate(dueDate, statementDay, dueDay);
+  if (statementDate <= startOfDay(paymentDate)) return statementDate;
+  return withBillingDay(addMonths(statementDate, -1), clampBillingDay(statementDay));
+}
+
 export async function computeCreditStatementPaymentAmount(accountId: string, paymentDate = new Date()) {
   const account = await prisma.account.findUnique({ where: { id: accountId } });
   if (!account || account.type !== "CREDIT") throw new Error("Credit account not found");
@@ -38,8 +51,7 @@ export async function computeCreditStatementPaymentAmount(accountId: string, pay
     return currentBalance;
   }
 
-  const dueDate = nextCreditDueDate(account.dueDay, paymentDate);
-  const statementDate = statementDateForDueDate(dueDate, account.statementDay, account.dueDay);
+  const statementDate = statementDateForPayment(paymentDate, account.statementDay, account.dueDay);
   const statementBalance = await computeAccountBalance(accountId, endOfDay(statementDate));
   if (statementBalance.lte(0)) return ZERO;
 
@@ -62,11 +74,11 @@ export async function computeCreditStatementPaymentAmount(accountId: string, pay
   return Decimal.min(statementDue, currentBalance);
 }
 
-function withBillingDay(date: Date, day: number) {
+export function withBillingDay(date: Date, day: number) {
   const lastDay = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
   return startOfDay(new Date(date.getFullYear(), date.getMonth(), Math.min(day, lastDay)));
 }
 
-function clampBillingDay(day: number) {
+export function clampBillingDay(day: number) {
   return Math.min(Math.max(day, 1), 28);
 }

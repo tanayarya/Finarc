@@ -3,7 +3,7 @@
 import * as React from "react";
 import { useTheme } from "next-themes";
 import { startRegistration, browserSupportsWebAuthn } from "@simplewebauthn/browser";
-import { Download, Upload, Moon, Sun, Monitor, Database, Globe, Trash2, Send, ArrowUpRight, Newspaper, ShieldCheck, Smartphone, KeyRound, Copy, Plus, X } from "lucide-react";
+import { Download, Upload, Moon, Sun, Monitor, Database, Globe, Trash2, Send, ArrowUpRight, Newspaper, ShieldCheck, Smartphone, KeyRound, Copy, Plus, X, Palette, Receipt, Bell, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import useSWR, { mutate } from "swr";
 
@@ -21,11 +21,22 @@ import { useCurrency } from "@/components/currency-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { CURRENCIES } from "@/lib/currencies";
 
+const SETTINGS_TABS = [
+  { value: "appearance", label: "Appearance", Icon: Palette },
+  { value: "currency", label: "Currency", Icon: Globe },
+  { value: "security", label: "Security", Icon: ShieldCheck },
+  { value: "charges", label: "Trading Charges", Icon: Receipt },
+  { value: "telegram", label: "Notifications", Icon: Bell },
+  { value: "ai", label: "AI Assistant", Icon: Sparkles },
+  { value: "data", label: "Data", Icon: Database },
+] as const;
+
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
   const { currency, setCurrency } = useCurrency();
   const confirm = useConfirm();
   const fileRef = React.useRef<HTMLInputElement>(null);
+  const tabListRef = React.useRef<HTMLDivElement>(null);
   const [importing, setImporting] = React.useState(false);
   const [fyStart, setFyStart] = React.useState(4);
   const [defaultAccountId, setDefaultAccountId] = React.useState("");
@@ -110,22 +121,40 @@ export default function SettingsPage() {
   const handleExportCSV = () => { window.open("/api/backup/export-csv", "_blank"); };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div>
-        <h2 className="text-xl font-semibold tracking-tight md:text-2xl">Settings</h2>
-        <p className="text-sm text-muted-foreground">Manage appearance, currency, and your data backup.</p>
+        <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Settings</h2>
+        <p className="mt-1 text-sm text-muted-foreground">Manage appearance, currency, and your data backup.</p>
       </div>
 
-      <Tabs defaultValue="appearance">
-        <TabsList>
-          <TabsTrigger value="appearance">Appearance</TabsTrigger>
-          <TabsTrigger value="currency">Currency</TabsTrigger>
-          <TabsTrigger value="security">Security</TabsTrigger>
-          <TabsTrigger value="charges">Trading Charges</TabsTrigger>
-          <TabsTrigger value="telegram">Notifications</TabsTrigger>
-          <TabsTrigger value="ai">AI Assistant</TabsTrigger>
-          <TabsTrigger value="data">Data</TabsTrigger>
-        </TabsList>
+      <Tabs
+        defaultValue="appearance"
+        onValueChange={() => {
+          // On phones the section strip scrolls; keep the chosen section in view.
+          requestAnimationFrame(() =>
+            tabListRef.current
+              ?.querySelector<HTMLElement>('[data-state="active"]')
+              ?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" })
+          );
+        }}
+      >
+        <div className="-mx-4 md:mx-0">
+          <TabsList
+            ref={tabListRef}
+            className="flex w-full justify-start rounded-none border-0 bg-transparent px-4 [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-28px),transparent)] md:inline-grid md:w-auto md:rounded-full md:border md:bg-card md:px-1 xl:[mask-image:none]"
+          >
+            {SETTINGS_TABS.map(({ value, label, Icon }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="shrink-0 gap-1.5 bg-card px-3.5 md:min-w-[5.5rem] md:bg-transparent md:px-4"
+              >
+                <Icon className="h-3.5 w-3.5" aria-hidden />
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </div>
 
         <TabsContent value="appearance">
           <Card>
@@ -270,7 +299,11 @@ export default function SettingsPage() {
 
 function ThemeOption({ Icon, label, active, onClick }: { Icon: typeof Sun; label: string; active: boolean; onClick: () => void }) {
   return (
-    <button type="button" onClick={onClick} className={`flex flex-col items-center gap-2 rounded-md border p-4 text-sm transition-colors ${active ? "border-foreground bg-secondary text-secondary-foreground" : "border-border hover:bg-accent"}`}>
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-center gap-2 rounded-2xl p-4 text-sm font-medium transition-[background-color,box-shadow,transform] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${active ? "bg-foreground text-background" : "bg-muted text-muted-foreground hover:text-foreground"}`}
+    >
       <Icon className="h-4 w-4" />{label}
     </button>
   );
@@ -453,7 +486,7 @@ function AuthenticatorAppCard() {
             <div className="space-y-1">
               <Label className="text-xs">Secret key</Label>
               <div className="flex gap-2">
-                <Input readOnly value={setup.secret} className="font-mono text-xs" />
+                <Input readOnly value={setup.secret} className="min-w-0 font-mono text-xs" />
                 <Button type="button" variant="outline" size="icon" onClick={() => onCopy(setup.secret)}>
                   <Copy className="h-4 w-4" />
                 </Button>
@@ -758,7 +791,7 @@ function TelegramSettings() {
     chatId: string;
     configured: boolean;
     webhookUrl: string;
-    notifications: { creditDue: boolean; budgetExceeded: boolean; recurringDue: boolean; lowBalance: boolean; botInput: boolean };
+    notifications: { creditDue: boolean; budgetExceeded: boolean; recurringDue: boolean; lowBalance: boolean; duesDue?: boolean; weeklySummary?: boolean; botInput: boolean };
   }>("/api/telegram/config");
 
   const [botToken, setBotToken] = React.useState("");
@@ -845,7 +878,7 @@ function TelegramSettings() {
               <div className="flex gap-2">
                 <Input
                   placeholder="https://your-app.vercel.app/api/telegram/webhook"
-                  className="h-8 text-xs flex-1"
+                  className="h-8 min-w-0 flex-1 text-xs"
                   id="webhook-url"
                   defaultValue={config?.webhookUrl ?? ""}
                 />
@@ -887,6 +920,16 @@ function TelegramSettings() {
           <div className="flex items-center justify-between">
             <div><p className="text-sm font-medium">Low balance warning</p><p className="text-xs text-muted-foreground">Notify 1 day before a recurring payment if account balance is insufficient</p></div>
             <Switch checked={config?.notifications.lowBalance ?? false} onCheckedChange={(v) => onToggle("notifyLowBalance", v)} />
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between">
+            <div><p className="text-sm font-medium">Dues reminders</p><p className="text-xs text-muted-foreground">Notify when money lent or borrowed is due tomorrow or overdue</p></div>
+            <Switch checked={config?.notifications.duesDue ?? false} onCheckedChange={(v) => onToggle("notifyDuesDue", v)} />
+          </div>
+          <Separator />
+          <div className="flex items-center justify-between">
+            <div><p className="text-sm font-medium">Weekly summary</p><p className="text-xs text-muted-foreground">Every Sunday: what you spent, budgets to watch and bills due in the next 7 days</p></div>
+            <Switch checked={config?.notifications.weeklySummary ?? false} onCheckedChange={(v) => onToggle("notifyWeeklySummary", v)} />
           </div>
           <Separator />
           <div className="flex items-center justify-between">

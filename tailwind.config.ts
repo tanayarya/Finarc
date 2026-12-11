@@ -16,12 +16,21 @@ const config: Config = {
       },
     },
     extend: {
+      fontFamily: {
+        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+      },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
         ring: "hsl(var(--ring))",
+        canvas: "hsl(var(--canvas))",
+        shell: "hsl(var(--shell))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        brand: {
+          DEFAULT: "hsl(var(--brand))",
+          foreground: "hsl(var(--brand-foreground))",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -57,6 +66,28 @@ const config: Config = {
           "4": "hsl(var(--chart-4))",
           "5": "hsl(var(--chart-5))",
         },
+        viz: {
+          "1": "hsl(var(--viz-1))",
+          "2": "hsl(var(--viz-2))",
+          "3": "hsl(var(--viz-3))",
+          "4": "hsl(var(--viz-4))",
+          "5": "hsl(var(--viz-5))",
+          "6": "hsl(var(--viz-6))",
+          "7": "hsl(var(--viz-7))",
+          "8": "hsl(var(--viz-8))",
+        },
+        positive: {
+          DEFAULT: "hsl(var(--positive))",
+          fill: "hsl(var(--positive-fill))",
+        },
+        negative: {
+          DEFAULT: "hsl(var(--negative))",
+          fill: "hsl(var(--negative-fill))",
+        },
+        caution: {
+          DEFAULT: "hsl(var(--caution))",
+          fill: "hsl(var(--caution-fill))",
+        },
         success: {
           DEFAULT: "hsl(var(--success))",
           foreground: "hsl(var(--success-foreground))",
@@ -70,6 +101,12 @@ const config: Config = {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        card: "var(--radius-card)",
+        panel: "var(--radius-panel)",
+      },
+      boxShadow: {
+        card: "var(--shadow-card)",
+        float: "var(--shadow-float)",
       },
       keyframes: {
         "accordion-down": {
@@ -87,7 +124,7 @@ const config: Config = {
       },
     },
   },
-  plugins: [require("tailwindcss-animate")],
+  plugins: [require("tailwindcss-animate"), require("@tailwindcss/container-queries")],
 };
 
 export default config;

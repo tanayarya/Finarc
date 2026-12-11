@@ -223,6 +223,11 @@ function financeDate(year: number, month: number, day: number, end = false) {
   );
 }
 
+/** First and last instant of a calendar month in the finance time zone (month is 0-based). */
+export function financeMonthRange(year: number, month: number) {
+  return { from: financeDate(year, month, 1), to: financeDate(year, month + 1, 0, true) };
+}
+
 function pad(value: number) {
   return String(value).padStart(2, "0");
 }

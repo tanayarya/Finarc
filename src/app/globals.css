@@ -2,75 +2,154 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ──────────────────────────────────────────────────────────────────────────
+ * THEME
+ *
+ * Re-brand the whole app by editing the two BRAND lines below (light and
+ * dark). Every primary button, active nav item, focus ring, link and the
+ * brand series in charts read from `--brand`.
+ *
+ *   Blue (default)   --brand: 229 91% 61%;   dark: 229 95% 68%
+ *   Ink / black      --brand: 240 8% 9%;     dark: 0 0% 98%   (+ --brand-foreground: 240 8% 9% in dark)
+ *   Violet           --brand: 262 83% 62%;   dark: 262 90% 72%
+ *   Emerald          --brand: 158 72% 36%;   dark: 156 64% 52%
+ *
+ * Surfaces stack in three steps:
+ *   canvas (window, behind the nav) → background (the rounded content panel)
+ *   → card (widgets, tab bars, inputs and popovers: one shared grey).
+ * Cards are flat: no stroke and no shadow, separated by fill alone.
+ *
+ * The shell (sidebar + top bar, md and up; the phone's bottom bar) is the
+ * opposite of the page: black in light mode, light grey in dark mode. It sits
+ * on --shell and uses the .shell-dark neutrals below; in dark mode those are
+ * swapped for light ones (see "Light shell in dark mode" at the end).
+ * ────────────────────────────────────────────────────────────────────────── */
 @layer base {
   :root {
-    --background: 0 0% 100%;
-    --foreground: 240 10% 3.9%;
+    /* BRAND */
+    --brand: 229 91% 61%;
+    --brand-foreground: 0 0% 100%;
+
+    --primary: var(--brand);
+    --primary-foreground: var(--brand-foreground);
+    --ring: var(--brand);
+
+    /* Neutral greys only: no tint, so the brand colour is the one accent. */
+    --shell: 240 5% 3.5%;
+    --canvas: 0 0% 95%;
+    --background: 0 0% 97.5%;
+    --foreground: 0 0% 9%;
     --card: 0 0% 100%;
-    --card-foreground: 240 10% 3.9%;
+    --card-foreground: 0 0% 9%;
     --popover: 0 0% 100%;
-    --popover-foreground: 240 10% 3.9%;
-    --primary: 240 5.9% 10%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 240 4.8% 95.9%;
-    --secondary-foreground: 240 5.9% 10%;
-    --muted: 240 4.8% 95.9%;
-    --muted-foreground: 240 3.8% 46.1%;
-    --accent: 240 4.8% 95.9%;
-    --accent-foreground: 240 5.9% 10%;
-    --destructive: 0 72.2% 50.6%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 142 71% 45%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 98%;
-    --border: 240 5.9% 90%;
-    --input: 240 5.9% 90%;
-    --ring: 240 5.9% 10%;
-    --radius: 0.6rem;
-    --chart-1: 221 83% 53%;
-    --chart-2: 142 71% 45%;
-    --chart-3: 38 92% 50%;
-    --chart-4: 271 81% 56%;
-    --chart-5: 0 72% 51%;
+    --popover-foreground: 0 0% 9%;
+    /* One "raised" grey for tracks, hovers and secondary fills. */
+    --secondary: 0 0% 95.5%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 95.5%;
+    --muted-foreground: 0 0% 42%;
+    --accent: 0 0% 95.5%;
+    --accent-foreground: 0 0% 9%;
+    --border: 0 0% 90.5%;
+    --input: 0 0% 87%;
+
+    --destructive: 357 78% 55%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 65% 38%;
+    --success-foreground: 0 0% 100%;
+    --warning: 34 94% 50%;
+    --warning-foreground: 0 0% 100%;
+
+    /* Money semantics: text-safe shades (≥4.5:1 on card) and vivid fills. */
+    --positive: 152 70% 32%;
+    --positive-fill: 152 62% 46%;
+    --negative: 357 72% 48%;
+    --negative-fill: 4 86% 63%;
+    --caution: 30 92% 38%;
+    --caution-fill: 36 96% 55%;
+
+    /* Data palette, ordered so neighbours never clash. */
+    --viz-1: var(--brand);
+    --viz-2: 262 80% 64%;
+    --viz-3: 330 78% 62%;
+    --viz-4: 36 96% 55%;
+    --viz-5: 172 66% 42%;
+    --viz-6: 199 89% 52%;
+    --viz-7: 14 88% 62%;
+    --viz-8: 84 60% 46%;
+
+    /* shadcn chart aliases kept for existing screens. */
+    --chart-1: var(--brand);
+    --chart-2: var(--positive-fill);
+    --chart-3: var(--caution-fill);
+    --chart-4: var(--viz-2);
+    --chart-5: var(--negative-fill);
+
+    --radius: 0.875rem;
+    --radius-card: 1.5rem;
+    --radius-panel: 1.75rem;
+
+    /* Cards are flat: no stroke, no shadow. Only floating layers
+       (dialogs, popovers, menus) get a shadow. */
+    --shadow-card: none;
+    --shadow-float: 0 12px 40px -12px hsl(0 0% 0% / 0.22), 0 2px 6px hsl(0 0% 0% / 0.06);
   }
 
   .dark {
-    --background: 240 10% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 240 10% 5.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 240 10% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 240 5.9% 10%;
-    --secondary: 240 3.7% 15.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 240 3.7% 15.9%;
-    --muted-foreground: 240 5% 64.9%;
-    --accent: 240 3.7% 15.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 50%;
-    --destructive-foreground: 0 0% 98%;
-    --success: 142 71% 45%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 0 0% 98%;
-    --border: 240 3.7% 15.9%;
-    --input: 240 3.7% 15.9%;
-    --ring: 240 4.9% 83.9%;
-    --chart-1: 217 91% 60%;
-    --chart-2: 142 71% 50%;
-    --chart-3: 38 92% 55%;
-    --chart-4: 271 81% 65%;
-    --chart-5: 0 72% 60%;
+    /* BRAND */
+    --brand: 229 95% 68%;
+    --brand-foreground: 0 0% 100%;
+
+    /* canvas → panel → surface. Cards, tab bars, inputs and popovers all
+       share --card; --muted is the single raised grey for tracks/hovers. */
+    --shell: 0 0% 100%;
+    --canvas: 240 5% 3.5%;
+    --background: 240 4% 6.5%;
+    --foreground: 0 0% 97%;
+    --card: 240 4% 10%;
+    --card-foreground: 0 0% 97%;
+    --popover: 240 4% 10%;
+    --popover-foreground: 0 0% 97%;
+    --secondary: 240 4% 14.5%;
+    --secondary-foreground: 0 0% 97%;
+    --muted: 240 4% 14.5%;
+    --muted-foreground: 240 4% 64%;
+    --accent: 240 4% 14.5%;
+    --accent-foreground: 0 0% 97%;
+    --border: 240 4% 16%;
+    --input: 240 4% 19%;
+
+    --destructive: 358 80% 62%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 58% 50%;
+    --success-foreground: 0 0% 100%;
+    --warning: 38 95% 58%;
+    --warning-foreground: 0 0% 100%;
+
+    --positive: 150 62% 56%;
+    --positive-fill: 150 60% 50%;
+    --negative: 0 90% 71%;
+    --negative-fill: 2 88% 64%;
+    --caution: 38 95% 62%;
+    --caution-fill: 38 95% 58%;
+
+    --viz-2: 262 88% 74%;
+    --viz-3: 330 85% 70%;
+    --viz-4: 38 95% 60%;
+    --viz-5: 170 62% 50%;
+    --viz-6: 199 90% 62%;
+    --viz-7: 14 92% 68%;
+    --viz-8: 84 55% 55%;
+
+    --shadow-card: none;
+    --shadow-float: 0 16px 48px -12px hsl(0 0% 0% / 0.7), 0 0 0 1px hsl(0 0% 100% / 0.06);
   }
 }
 
 /* Standalone iOS PWAs reserve space for the status bar and Home indicator. */
 @media (max-width: 767px) {
   .safe-area-top {
-    height: calc(3.5rem + env(safe-area-inset-top));
+    height: calc(3.75rem + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
   }
 
@@ -78,12 +157,19 @@
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 
+  /* The floating tab bar sits 12px above the Home indicator. */
+  .safe-area-float-bottom {
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+  }
+
+  /* Lets the last row scroll clear of the tab bar and the floating add and chat
+     buttons stacked above it, so nothing at the bottom right sits under them. */
   .safe-area-content-bottom {
-    padding-bottom: calc(6rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(13.5rem + env(safe-area-inset-bottom));
   }
 
   .safe-area-fab {
-    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    bottom: calc(5.5rem + env(safe-area-inset-bottom));
   }
 }
 
@@ -91,33 +177,135 @@
   * {
     @apply border-border;
   }
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
   body {
     @apply bg-background text-foreground;
-    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1;
+    font-feature-settings: "rlig" 1, "calt" 1, "ss01" 1, "cv11" 1;
     overflow-x: hidden;
     max-width: 100vw;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
   /* Tabular numerals for finance values */
   .tabular {
     font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1, "cv11" 1;
   }
 }
 
-/* Hide scrollbars in horizontal scrollers but keep functionality */
-.scrollbar-thin::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+@layer utilities {
+  /* Dark neutrals for the window shell (sidebar, top bar) so it stays black in
+     light mode too. Same greys as .dark; the brand colour is inherited. A
+     utility so it takes breakpoints: md:shell-dark. */
+  .shell-dark {
+    color-scheme: dark;
+    --canvas: var(--shell);
+    --background: 240 4% 6.5%;
+    --foreground: 0 0% 97%;
+    --card: 240 4% 10%;
+    --card-foreground: 0 0% 97%;
+    --popover: 240 4% 10%;
+    --popover-foreground: 0 0% 97%;
+    --secondary: 240 4% 14.5%;
+    --secondary-foreground: 0 0% 97%;
+    --muted: 240 4% 14.5%;
+    --muted-foreground: 240 4% 64%;
+    --accent: 240 4% 14.5%;
+    --accent-foreground: 0 0% 97%;
+    --border: 240 4% 16%;
+    --input: 240 4% 19%;
+    --shadow-card: none;
+    color: hsl(var(--foreground));
+  }
 }
-.scrollbar-thin::-webkit-scrollbar-thumb {
-  background: hsl(var(--border));
-  border-radius: 6px;
+
+@layer components {
+  /* A widget surface: card fill and a large corner. No stroke: the card
+     separates from the panel by fill alone. */
+  .surface {
+    background-color: hsl(var(--card));
+    border-radius: var(--radius-card);
+  }
+
+  /* Hairline row dividers. */
+  .hairline > * + * {
+    border-top: 0.5px solid hsl(var(--border));
+  }
+  @media (max-resolution: 1dppx) {
+    .hairline > * + * {
+      border-top-width: 1px;
+    }
+  }
+
+  /* Diagonal stripes for partial or projected values. */
+  .stripes {
+    background-image: repeating-linear-gradient(
+      135deg,
+      transparent 0 3px,
+      hsl(0 0% 100% / 0.32) 3px 5px
+    );
+  }
+
+  /* Shimmer used by loading skeletons. */
+  .shimmer {
+    position: relative;
+    overflow: hidden;
+    background-color: hsl(var(--muted));
+  }
+  .shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, hsl(var(--card) / 0.55), transparent);
+    animation: shimmer 1.6s ease-in-out infinite;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shimmer::after {
+      animation: none;
+    }
+  }
+}
+
+@keyframes shimmer {
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* Thin scrollbars that stay out of the way until hovered. */
+.scrollbar-thin::-webkit-scrollbar,
+.app-scroll::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb,
+.app-scroll::-webkit-scrollbar-thumb {
+  background: hsl(var(--foreground) / 0.12);
+  border-radius: 8px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+.app-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--foreground) / 0.2);
+}
+.app-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Recharts tooltip fix for dark mode */
 .recharts-tooltip-wrapper .recharts-default-tooltip {
   background-color: hsl(var(--popover)) !important;
   border-color: hsl(var(--border)) !important;
-  border-radius: 8px !important;
+  border-radius: 12px !important;
 }
 .recharts-tooltip-wrapper .recharts-default-tooltip .recharts-tooltip-label {
   color: hsl(var(--popover-foreground)) !important;
@@ -129,4 +317,234 @@
 .recharts-tooltip-wrapper .recharts-default-tooltip .recharts-tooltip-item-separator,
 .recharts-tooltip-wrapper .recharts-default-tooltip .recharts-tooltip-item-value {
   color: hsl(var(--popover-foreground)) !important;
+}
+
+/* ── Toasts ─────────────────────────────────────────────────────────────────
+   A dark island at the bottom centre. It rises in on a slight overshoot and
+   un-blurs, then its badge pops and the mark draws itself in. */
+.finarc-toast[data-sonner-toast][data-styled="true"] {
+  background: hsl(var(--shell));
+  color: #fff;
+  border: 0;
+  border-radius: 18px;
+  padding: 10px 16px 10px 10px;
+  gap: 12px;
+  align-items: center;
+  font-family: inherit;
+  box-shadow:
+    0 0 0 1px rgb(255 255 255 / 0.08),
+    0 18px 40px -14px rgb(0 0 0 / 0.55),
+    0 4px 12px -4px rgb(0 0 0 / 0.3);
+  transition:
+    transform 560ms cubic-bezier(0.2, 1.25, 0.32, 1),
+    opacity 280ms ease,
+    height 420ms cubic-bezier(0.22, 1, 0.36, 1),
+    filter 320ms ease,
+    box-shadow 200ms ease;
+}
+.dark .finarc-toast[data-sonner-toast][data-styled="true"] {
+  background: hsl(0 0% 14%);
+}
+.finarc-toast[data-sonner-toast]:not([data-mounted="true"]) {
+  --y: translateY(120%) scale(0.86);
+  filter: blur(6px);
+}
+.finarc-toast[data-sonner-toast][data-mounted="true"] {
+  filter: blur(0);
+}
+.finarc-toast[data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
+  --y: translateY(calc(var(--lift) * -70%)) scale(0.9);
+  filter: blur(6px);
+  opacity: 0;
+}
+.finarc-toast .finarc-toast-icon {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  justify-content: center;
+}
+
+.toast-mark {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: #fff;
+  animation: toast-pop 560ms cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+.toast-mark svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.toast-mark svg path {
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  animation: toast-draw 420ms 170ms cubic-bezier(0.65, 0, 0.35, 1) forwards;
+}
+.toast-mark svg path + path {
+  animation-delay: 280ms;
+}
+.toast-mark[data-kind="loading"] svg path {
+  stroke-dasharray: none;
+  stroke-dashoffset: 0;
+  animation: none;
+}
+.toast-mark[data-kind="success"]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  border: 2px solid hsl(var(--positive-fill));
+  animation: toast-ring 760ms 220ms ease-out both;
+}
+.toast-mark[data-kind="error"] {
+  animation:
+    toast-pop 560ms cubic-bezier(0.2, 1.5, 0.4, 1) both,
+    toast-shake 420ms 420ms ease-in-out;
+}
+
+@keyframes toast-pop {
+  0% {
+    transform: scale(0.3) rotate(-35deg);
+    opacity: 0;
+  }
+  55% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0);
+    opacity: 1;
+  }
+}
+@keyframes toast-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes toast-ring {
+  from {
+    transform: scale(1);
+    opacity: 0.6;
+  }
+  to {
+    transform: scale(1.9);
+    opacity: 0;
+  }
+}
+@keyframes toast-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-3px);
+  }
+  40% {
+    transform: translateX(3px);
+  }
+  60% {
+    transform: translateX(-2px);
+  }
+  80% {
+    transform: translateX(2px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .finarc-toast[data-sonner-toast][data-styled="true"] {
+    transition: opacity 200ms ease;
+  }
+  .finarc-toast[data-sonner-toast]:not([data-mounted="true"]),
+  .finarc-toast[data-sonner-toast][data-removed="true"][data-front="true"][data-swipe-out="false"] {
+    filter: none;
+  }
+  .toast-mark,
+  .toast-mark::after,
+  .toast-mark svg path {
+    animation: none !important;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* A row saved a moment ago arrives with a soft brand glow that fades out. */
+.fresh-flash {
+  animation: fresh-flash 2.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+@keyframes fresh-flash {
+  0% {
+    background-color: hsl(var(--brand) / 0.22);
+    box-shadow: inset 0 0 0 1px hsl(var(--brand) / 0.45);
+    transform: scale(0.98);
+  }
+  18% {
+    transform: scale(1);
+  }
+  55% {
+    background-color: hsl(var(--brand) / 0.12);
+    box-shadow: inset 0 0 0 1px hsl(var(--brand) / 0.25);
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 0 0 0 1px transparent;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fresh-flash {
+    animation-duration: 1.2s;
+    transform: none;
+  }
+}
+
+/* ── Light shell in dark mode ──────────────────────────────────────────────
+   In dark mode the sidebar, top bar and phone bottom bar flip to white
+   (the mirror of light mode, where they are black). Hovers and the active
+   item use a slightly deeper grey so they still read on the light shell. */
+.dark .shell-dark {
+  color-scheme: light;
+  --brand: 229 91% 61%;
+  --canvas: var(--shell);
+  --background: 0 0% 100%;
+  --foreground: 0 0% 9%;
+  --card: 0 0% 95.5%;
+  --card-foreground: 0 0% 9%;
+  --popover: 0 0% 100%;
+  --popover-foreground: 0 0% 9%;
+  --secondary: 0 0% 93%;
+  --secondary-foreground: 0 0% 9%;
+  --muted: 0 0% 93%;
+  --muted-foreground: 0 0% 38%;
+  --accent: 0 0% 93%;
+  --accent-foreground: 0 0% 9%;
+  --border: 0 0% 90%;
+  --input: 0 0% 88%;
+  color: hsl(var(--foreground));
+}
+@media (min-width: 768px) {
+  .dark .md\:shell-dark {
+    color-scheme: light;
+    --brand: 229 91% 61%;
+    --canvas: var(--shell);
+    --background: 0 0% 100%;
+    --foreground: 0 0% 9%;
+    --card: 0 0% 95.5%;
+    --card-foreground: 0 0% 9%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 0 0% 9%;
+    --secondary: 0 0% 93%;
+    --secondary-foreground: 0 0% 9%;
+    --muted: 0 0% 93%;
+    --muted-foreground: 0 0% 38%;
+    --accent: 0 0% 93%;
+    --accent-foreground: 0 0% 9%;
+    --border: 0 0% 90%;
+    --input: 0 0% 88%;
+    color: hsl(var(--foreground));
+  }
 }

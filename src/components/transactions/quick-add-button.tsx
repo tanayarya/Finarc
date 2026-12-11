@@ -50,9 +50,16 @@ export function QuickAddButton() {
 
   return (
     <>
-      <Button variant="secondary" size="sm" onClick={() => setOpen(true)} className="gap-1.5">
-        <Plus className="h-4 w-4" />
+      {/* The global action stays quiet (outline) so each page's own primary
+          action is the only filled button on screen. */}
+      <Button variant="outline" onClick={() => setOpen(true)} className="group h-10 gap-2 pl-1.5 pr-2.5">
+        <span className="grid h-7 w-7 place-items-center rounded-full bg-primary text-primary-foreground transition-transform duration-200 group-hover:rotate-90">
+          <Plus className="h-4 w-4" />
+        </span>
         New transaction
+        <kbd className="hidden h-5 min-w-5 place-items-center rounded-md border border-border px-1 text-[10px] font-medium text-muted-foreground lg:grid">
+          N
+        </kbd>
       </Button>
       <TransactionDialog open={open} onOpenChange={setOpen} defaultAccountId={defaultAccountId} />
     </>

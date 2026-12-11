@@ -8,6 +8,7 @@ export async function POST() {
     await prisma.$transaction(async (tx) => {
       // Delete in strict dependency order
       await tx.vaultDocument.deleteMany();
+      await tx.portfolioSnapshot.deleteMany();
       await tx.trade.deleteMany();
       await tx.holding.deleteMany();
       await tx.due.deleteMany();

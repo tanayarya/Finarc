@@ -46,6 +46,8 @@ export interface TransactionRow {
     holding?: { id: string; name: string; assetClass: string } | null;
   } | null;
   taxDeductible?: boolean;
+  /** Set when this is money lent to or borrowed from someone (or its repayment). */
+  dueId?: string | null;
 }
 
 export interface BudgetWithProgress {

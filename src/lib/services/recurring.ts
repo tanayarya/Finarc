@@ -6,6 +6,7 @@ import { nextOccurrence, startOfFinanceDay } from "@/lib/finance/dates";
 import { addDays, isAfter, isSameDay } from "date-fns";
 import type { Holding } from "@prisma/client";
 import { fetchMFNavForDate } from "@/lib/services/investments";
+import { defaultExpenseCategoryId } from "@/lib/finance/default-category";
 
 export interface RecurringMaterializationResult {
   materialized: number;
@@ -140,6 +141,14 @@ export async function materializeDueRecurringWithResult(
           break;
         }
 
+        // A plain recurring expense with no category gets the catch-all, like any
+        // other expense. Investment instalments are left alone (they're not spending).
+        const categoryId =
+          rule.categoryId ??
+          (rule.type === "EXPENSE" && !investmentHolding && !/^(SIP|RD|PF):/i.test(rule.name)
+            ? await defaultExpenseCategoryId()
+            : null);
+
         const txn = await prisma.transaction.create({
           data: {
             type: rule.type,
@@ -149,7 +158,7 @@ export async function materializeDueRecurringWithResult(
             accountId: (rule.type === "TRANSFER" || rule.type === "CREDIT_PAYMENT" || rule.type === "LOAN_PAYMENT") ? null : rule.accountId,
             fromAccountId: (rule.type === "TRANSFER" || rule.type === "CREDIT_PAYMENT" || rule.type === "LOAN_PAYMENT") ? rule.accountId : null,
             toAccountId: (rule.type === "TRANSFER" || rule.type === "CREDIT_PAYMENT" || rule.type === "LOAN_PAYMENT") ? rule.toAccountId : null,
-            categoryId: rule.categoryId,
+            categoryId,
             recurringRuleId: rule.id,
           },
         });

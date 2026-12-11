@@ -24,6 +24,7 @@ interface BackupPayload {
     dues?: Array<Record<string, unknown>>;
     settings?: Array<Record<string, unknown>>;
     vaultDocuments?: Array<Record<string, unknown>>;
+    portfolioSnapshots?: Array<Record<string, unknown>>;
   };
 }
 
@@ -42,6 +43,7 @@ export async function POST(req: NextRequest) {
     await prisma.$transaction(async (tx) => {
       // Wipe in dependency order (most dependent first)
       await tx.vaultDocument.deleteMany();
+      await tx.portfolioSnapshot.deleteMany();
       await tx.trade.deleteMany();
       await tx.holding.deleteMany();
       await tx.due.deleteMany();
@@ -83,6 +85,9 @@ export async function POST(req: NextRequest) {
       for (const document of body.data!.vaultDocuments ?? []) {
         await tx.vaultDocument.create({ data: decodeVaultDocument(document) as never });
       }
+      for (const p of body.data!.portfolioSnapshots ?? []) {
+        await tx.portfolioSnapshot.create({ data: p as never });
+      }
     }, { timeout: 120000 }); // 2 minute timeout for large imports
 
     const counts = {
@@ -93,8 +98,10 @@ export async function POST(req: NextRequest) {
       budgets: body.data!.budgets.length,
       holdings: body.data!.holdings?.length ?? 0,
       trades: body.data!.trades?.length ?? 0,
+      dues: body.data!.dues?.length ?? 0,
       settings: body.data!.settings?.length ?? 0,
       vaultDocuments: body.data!.vaultDocuments?.length ?? 0,
+      portfolioSnapshots: body.data!.portfolioSnapshots?.length ?? 0,
     };
 
     return ok({ imported: true, counts });

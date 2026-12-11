@@ -15,7 +15,8 @@ const ICONS = {
   LOAN_PAYMENT: Landmark,
 } as const;
 
-export function TransactionRow({ tx }: { tx: TxRow }) {
+/** Display facts shared by every transaction list: sign, tone, currency, subtitle, label. */
+export function describeTransaction(tx: TxRow) {
   const Icon = ICONS[tx.type];
   const isInvestmentFlow = Boolean(tx.trade);
   const sign = tx.type === "INCOME" ? "+" : tx.type === "EXPENSE" ? "-" : "";
@@ -46,6 +47,12 @@ export function TransactionRow({ tx }: { tx: TxRow }) {
     return "";
   })();
 
+  return { Icon, isInvestmentFlow, sign, tone, currency, subtitle, label: labelFor(tx) };
+}
+
+export function TransactionRow({ tx }: { tx: TxRow }) {
+  const { Icon, isInvestmentFlow, sign, tone, currency, subtitle } = describeTransaction(tx);
+
   return (
     <div className="flex items-center gap-3 py-2.5">
       <div className="flex h-9 w-9 items-center justify-center rounded-full bg-muted text-muted-foreground">
@@ -74,7 +81,7 @@ export function TransactionRow({ tx }: { tx: TxRow }) {
   );
 }
 
-function labelFor(tx: TxRow | TxRow["type"]) {
+export function labelFor(tx: TxRow | TxRow["type"]) {
   if (typeof tx !== "string" && tx.trade) {
     if (tx.trade.action === "SELL" || tx.trade.action === "MATURITY") return "Redeem";
     if (tx.trade.action === "DIVIDEND" || tx.trade.action === "INTEREST") return "Inv income";

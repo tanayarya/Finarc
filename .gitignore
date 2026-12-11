@@ -11,3 +11,7 @@ out
 prisma/migrations/dev.db*
 .vscode
 .idea
+
+# Local database backups (never commit)
+backups/
+.smoke-shots/

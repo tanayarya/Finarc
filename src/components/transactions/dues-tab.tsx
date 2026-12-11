@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import useSWR, { mutate } from "swr";
-import { Plus, Check, Clock, AlertCircle } from "lucide-react";
+import { Plus, Check, Clock, AlertCircle, ArrowDownLeft, ArrowUpRight, HandCoins } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useForm, Controller } from "react-hook-form";
@@ -25,6 +25,7 @@ import { useCurrency } from "@/components/currency-provider";
 import { useAccounts } from "@/hooks/use-data";
 import { postJson, delJson, patchJson } from "@/lib/fetcher";
 import { cn } from "@/lib/utils";
+import { Amount } from "@/components/kit/money";
 import { CalendarIcon } from "lucide-react";
 
 interface DueItem {
@@ -54,6 +55,7 @@ export function DuesTab() {
 
   const totalReceivable = receivables.reduce((s, d) => s + Number(d.amount) - Number(d.amountSettled), 0);
   const totalPayable = payables.reduce((s, d) => s + Number(d.amount) - Number(d.amountSettled), 0);
+  const hasDues = (dues ?? []).length > 0;
 
   const onDelete = async (d: DueItem) => {
     const ok = await confirm({
@@ -84,32 +86,63 @@ export function DuesTab() {
 
   return (
     <div className="space-y-4 pt-2">
-      {/* Summary */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">They owe me</CardTitle></CardHeader>
-          <CardContent><p className="tabular text-lg font-semibold sm:text-2xl text-emerald-600">{formatCurrency(totalReceivable)}</p><p className="text-xs text-muted-foreground">{receivables.length} pending</p></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">I owe them</CardTitle></CardHeader>
-          <CardContent><p className="tabular text-lg font-semibold sm:text-2xl text-rose-600">{formatCurrency(totalPayable)}</p><p className="text-xs text-muted-foreground">{payables.length} pending</p></CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="pb-2"><CardTitle className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Net</CardTitle></CardHeader>
-          <CardContent><p className={cn("tabular text-lg font-semibold sm:text-2xl", totalReceivable - totalPayable >= 0 ? "text-emerald-600" : "text-rose-600")}>{formatCurrency(totalReceivable - totalPayable)}</p></CardContent>
-        </Card>
-      </div>
+      {/* Summary: only once there is something to sum up. */}
+      {hasDues ? (
+        <section className="surface p-5 md:p-6" aria-label="Dues summary">
+          <div className="grid grid-cols-2 gap-x-6 gap-y-4 md:grid-cols-3">
+            <DueStat label="They owe me" value={totalReceivable} count={receivables.length} tone="positive" />
+            <DueStat label="I owe them" value={totalPayable} count={payables.length} tone="negative" />
+            <DueStat
+              label="Net"
+              value={totalReceivable - totalPayable}
+              tone={totalReceivable - totalPayable >= 0 ? "positive" : "negative"}
+              signed
+              className="col-span-2 md:col-span-1"
+            />
+          </div>
+          {totalReceivable + totalPayable > 0 ? (
+            <div
+              className="mt-5 flex h-2 gap-1"
+              role="img"
+              aria-label={`Receivable ${formatCurrency(totalReceivable)}, payable ${formatCurrency(totalPayable)}`}
+            >
+              {totalReceivable > 0 ? (
+                <span className="h-full min-w-[6px] rounded-full bg-positive-fill" style={{ flexGrow: totalReceivable }} />
+              ) : null}
+              {totalPayable > 0 ? (
+                <span className="h-full min-w-[6px] rounded-full bg-negative-fill" style={{ flexGrow: totalPayable }} />
+              ) : null}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
 
-      <div className="flex justify-end">
-        <Button size="sm" className="gap-1.5" onClick={() => setCreateOpen(true)}>
-          <Plus className="h-4 w-4" /> Add due
-        </Button>
-      </div>
+      {hasDues ? (
+        <div className="flex justify-end">
+          <Button variant="outline" size="sm" className="h-9 gap-1.5" onClick={() => setCreateOpen(true)}>
+            <Plus className="h-4 w-4" /> Add due
+          </Button>
+        </div>
+      ) : null}
 
       {isLoading ? (
-        <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="h-16 rounded-md bg-muted animate-pulse" />)}</div>
+        <div className="space-y-2">{Array.from({ length: 3 }).map((_, i) => <div key={i} className="shimmer h-16 rounded-2xl" />)}</div>
       ) : (dues ?? []).length === 0 ? (
-        <EmptyState title="No dues" description="Track money you've lent or borrowed." action={<Button onClick={() => setCreateOpen(true)}><Plus className="h-4 w-4" /> Add due</Button>} />
+        <EmptyState
+          art="cards"
+          icon={<HandCoins />}
+          title="No dues yet"
+          description="Keep track of money you've lent or borrowed, then settle it when it's paid back."
+          hints={[
+            { icon: <ArrowDownLeft className="text-positive" />, label: "Lent money: they owe you" },
+            { icon: <ArrowUpRight className="text-negative" />, label: "Borrowed: you owe them" },
+          ]}
+          action={
+            <Button onClick={() => setCreateOpen(true)}>
+              <Plus className="h-4 w-4" /> Add due
+            </Button>
+          }
+        />
       ) : (
         <div className="space-y-4">
           {receivables.length > 0 && (
@@ -146,10 +179,44 @@ export function DuesTab() {
   );
 }
 
+function DueStat({
+  label,
+  value,
+  count,
+  tone,
+  signed,
+  className,
+}: {
+  label: string;
+  value: number;
+  count?: number;
+  tone: "positive" | "negative";
+  signed?: boolean;
+  className?: string;
+}) {
+  return (
+    <div className={cn("min-w-0", className)}>
+      <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+        <span className={cn("h-1.5 w-1.5 rounded-full", tone === "positive" ? "bg-positive-fill" : "bg-negative-fill")} />
+        {label}
+      </p>
+      <Amount
+        value={value}
+        signDisplay={signed ? "exceptZero" : "auto"}
+        className={cn(
+          "mt-1 text-xl font-semibold tracking-[-0.02em] md:text-2xl",
+          tone === "positive" ? "text-positive" : "text-negative"
+        )}
+      />
+      {count !== undefined ? <p className="mt-0.5 text-xs text-muted-foreground">{count} pending</p> : null}
+    </div>
+  );
+}
+
 function DueCard({ due, formatCurrency, onSettle, onDelete, settled }: { due: DueItem; formatCurrency: (v: number | string | null | undefined) => string; onSettle: () => void; onDelete: () => void; settled?: boolean }) {
   const remaining = Number(due.amount) - Number(due.amountSettled);
   return (
-    <div className={cn("flex items-center justify-between rounded-md border px-4 py-3", settled && "opacity-60")}>
+    <div className={cn("flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3", settled && "opacity-60")}>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
           <p className="font-medium text-sm">{due.personName}</p>
@@ -171,7 +238,7 @@ function DueCard({ due, formatCurrency, onSettle, onDelete, settled }: { due: Du
         {!settled && (
           <div className="flex gap-1">
             <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onSettle}>Settle</Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={onDelete}>×</Button>
+            <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={onDelete} aria-label={`Delete due for ${due.personName}`}>×</Button>
           </div>
         )}
       </div>

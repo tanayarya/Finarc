@@ -2,6 +2,8 @@ import { prisma } from "@/lib/prisma";
 import { computeBudgetProgress } from "@/lib/finance/budgets";
 import { computeAccountBalance } from "@/lib/finance/balances";
 import { daysUntilCreditDue, nextCreditDueDate } from "@/lib/finance/credit-cards";
+import { loadCardReport } from "@/lib/finance/card-cycles";
+import { financeDayKey } from "@/lib/finance/dates";
 import { toMoney } from "@/lib/money";
 import { addDays, format } from "date-fns";
 
@@ -91,10 +93,21 @@ export async function notifyCreditDue(): Promise<{ sent: boolean; message?: stri
     const balance = await computeAccountBalance(account.id);
     if (balance.lte(0)) continue;
 
+    // With a statement day set, what's due is what's left of that statement, not
+    // everything owed today (new spending is billed on the next statement).
+    let amountDue = balance;
+    if (account.statementDay) {
+      const report = await loadCardReport(account.id, today);
+      const dueKey = format(dueDate, "yyyy-MM-dd");
+      const statement = report?.statements.find((s) => format(new Date(s.due), "yyyy-MM-dd") === dueKey);
+      if (statement) amountDue = toMoney(statement.remaining);
+    }
+    if (amountDue.lte(0)) continue;
+
     nextMarkers.push(marker);
     notifications.push(
       `Card: ${account.name}\n` +
-      `Due Amount: ${balance.toFixed(2)}\n` +
+      `Due Amount: ${amountDue.toFixed(2)}\n` +
       `Due Date: ${format(dueDate, "MMM d, yyyy")}\n` +
       `Days Left: ${daysUntilDue}\n` +
       `Status: DUE IN 2 DAYS`
@@ -337,6 +350,29 @@ function recurringAlertTypeLabel(rule: {
   }[rule.type] ?? rule.type;
 }
 
+// ─── Weekly Summary ────────────────────────────────────────────────────
+
+/** Sunday's summary of the week: sent by the first cron run on a Sunday (finance time zone). */
+export async function notifyWeeklySummary(now = new Date()): Promise<{ sent: boolean; message?: string }> {
+  const enabled = (await prisma.appSetting.findUnique({ where: { key: "notifyWeeklySummary" } }))?.value === "true";
+  if (!enabled) return { sent: false, message: "Disabled" };
+
+  const today = financeDayKey(now);
+  if (new Date(`${today}T00:00:00.000Z`).getUTCDay() !== 0) return { sent: false, message: "Not Sunday" };
+  const last = (await prisma.appSetting.findUnique({ where: { key: "weeklySummarySentFor" } }))?.value;
+  if (last === today) return { sent: false, message: "Already sent this week" };
+
+  const { botToken, chatId, configured } = await getTelegramConfig();
+  if (!configured) return { sent: false, message: "Telegram not configured" };
+
+  const { getAppSettings } = await import("@/lib/services/settings");
+  const { weeklySummary } = await import("@/lib/telegram/reports");
+  const { currency } = await getAppSettings();
+  const sent = await sendTelegram(botToken!, chatId!, `Finarc - Weekly Summary\n\n${await weeklySummary(currency)}`);
+  if (sent) await setSetting("weeklySummarySentFor", today);
+  return { sent };
+}
+
 // ─── Run All ───────────────────────────────────────────────────────────
 
 export async function runAllNotifications() {
@@ -348,6 +384,7 @@ export async function runAllNotifications() {
     recurringDue: await notifyRecurringDue().catch((e) => ({ sent: false, message: (e as Error).message })),
     duesDue: await notifyDuesDue().catch((e) => ({ sent: false, message: (e as Error).message })),
     lowBalance: await notifyLowBalance().catch((e) => ({ sent: false, message: (e as Error).message })),
+    weeklySummary: await notifyWeeklySummary().catch((e) => ({ sent: false, message: (e as Error).message })),
     marketAlerts: await runMarketAlerts({ send: true }).catch((e) => ({ sent: false, message: (e as Error).message })),
     ipoAlerts: await runIpoAlerts({ send: true }).catch((e) => ({ sent: false, message: (e as Error).message })),
   };

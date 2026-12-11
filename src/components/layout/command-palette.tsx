@@ -11,7 +11,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { navItems } from "./nav-config";
-import { OPEN_TRANSACTION_EVENT } from "@/lib/app-events";
+import { OPEN_COMMAND_PALETTE_EVENT, OPEN_TRANSACTION_EVENT } from "@/lib/app-events";
 
 function isEditableTarget(target: EventTarget | null) {
   return (
@@ -42,8 +42,13 @@ export function CommandPalette() {
       setOpen((current) => !current);
     };
 
+    const handleOpen = () => setOpen(true);
     window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, handleOpen);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, handleOpen);
+    };
   }, []);
 
   const navigate = React.useCallback(
@@ -82,7 +87,7 @@ export function CommandPalette() {
               <Command.Item
                 value="New transaction add income expense transfer"
                 onSelect={openTransaction}
-                className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm outline-none data-[selected=true]:bg-secondary"
+                className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm outline-none data-[selected=true]:bg-secondary"
               >
                 <Plus className="h-4 w-4 text-muted-foreground" />
                 <span>New transaction</span>
@@ -96,7 +101,7 @@ export function CommandPalette() {
                     key={item.href}
                     value={item.label}
                     onSelect={() => navigate(item.href)}
-                    className="flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 text-sm outline-none data-[selected=true]:bg-secondary"
+                    className="flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm outline-none data-[selected=true]:bg-secondary"
                   >
                     <Icon className="h-4 w-4 text-muted-foreground" />
                     <span>{item.label}</span>

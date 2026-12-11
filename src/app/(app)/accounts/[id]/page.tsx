@@ -4,31 +4,39 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR, { mutate } from "swr";
-import { ArrowLeft, Archive, ArchiveRestore, Pencil } from "lucide-react";
+import { ArrowLeft, Archive, ArchiveRestore, Pencil, Plus } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
-import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Progress } from "@/components/ui/progress";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { TransactionRow } from "@/components/transactions/transaction-row";
+import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { AccountEditDialog } from "@/components/accounts/account-edit-dialog";
-import { AccountInsights, type AccountPeriodInsights } from "@/components/accounts/account-insights";
+import type { AccountPeriodInsights } from "@/components/accounts/account-insights";
+import {
+  ActivityHeatmapCard,
+  BalanceHero,
+  CategoriesCard,
+  MoneyInCard,
+  MovementCard,
+  PeriodTiles,
+  RecentActivityCard,
+  StatusCard,
+} from "@/components/accounts/account-detail";
+import { useAccountLedger } from "@/components/accounts/use-account-ledger";
+import { StatementsCard, UtilisationCard } from "@/components/accounts/card-cycles";
+import { LoanPaymentsCard, LoanPayoffCard } from "@/components/accounts/loan-cards";
+import { ACCOUNT_META } from "@/components/accounts/account-meta";
+import { IconChip } from "@/components/kit/widget";
+import { PrivacyProvider } from "@/components/kit/money";
 import { buildRangeQuery, type RangeValue } from "@/components/dashboard/range-picker";
 import { useConfirm } from "@/components/confirm-provider";
-import { useCurrency } from "@/components/currency-provider";
 import { delJson, patchJson } from "@/lib/fetcher";
-import { formatPercent } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import type { TransactionRow as TxRow, AccountWithBalance } from "@/hooks/use-data";
 
 interface DetailsResponse {
-  account: AccountWithBalance & { createdAt: string; openingBalance: string };
+  account: AccountWithBalance & { createdAt: string; openingBalance: string; loanEndDate?: string | null };
   balance: string;
   recentTransactions: TxRow[];
   insights: AccountPeriodInsights | null;
@@ -38,40 +46,53 @@ export default function AccountDetailPage() {
   const params = useParams<{ id: string }>();
   const [range, setRange] = React.useState<RangeValue>({ kind: "MONTH" });
   const rangeQuery = buildRangeQuery(range);
-  const { data, isLoading } = useSWR<DetailsResponse>(`/api/accounts/${params.id}?${rangeQuery}`, { keepPreviousData: true });
+  const { data, isLoading } = useSWR<DetailsResponse>(`/api/accounts/${params.id}?${rangeQuery}`, {
+    keepPreviousData: true,
+  });
   const [editOpen, setEditOpen] = React.useState(false);
+  const [txOpen, setTxOpen] = React.useState(false);
+  const ledger = useAccountLedger(data?.account, data ? Number(data.balance) : 0, range);
   const confirm = useConfirm();
-  const { formatCurrency } = useCurrency();
 
   if (isLoading)
     return (
-      <div className="space-y-3">
-        <Skeleton className="h-8 w-40" />
-        <Skeleton className="h-[120px]" />
-        <Skeleton className="h-[400px]" />
+      <div className="space-y-5" aria-busy="true" aria-label="Loading account">
+        <div className="shimmer h-10 w-64 rounded-full" />
+        <div className="grid gap-4 md:gap-5 xl:grid-cols-12">
+          <div className="shimmer h-[380px] rounded-card xl:col-span-8" />
+          <div className="shimmer h-[380px] rounded-card xl:col-span-4" />
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:gap-5 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="shimmer h-[104px] rounded-card" />
+          ))}
+        </div>
       </div>
     );
 
   if (!data)
     return (
       <EmptyState
+        art="cards"
         title="Account not found"
         description="It may have been removed."
-        action={<Button asChild variant="outline"><Link href="/accounts">Back to accounts</Link></Button>}
+        action={
+          <Button asChild variant="outline">
+            <Link href="/accounts">Back to accounts</Link>
+          </Button>
+        }
       />
     );
 
   const a = data.account;
+  const meta = ACCOUNT_META[a.type];
   const balance = Number(data.balance);
-  const limit = a.creditLimit ? Number(a.creditLimit) : null;
-  const util = limit && limit > 0 ? balance / limit : null;
-  const availableCredit = limit === null ? null : limit - balance;
-  const insightAccountType = a.type === "SAVINGS" || a.type === "CREDIT" ? a.type : null;
 
   const onArchive = async () => {
     const ok = await confirm({
       title: `Archive "${a.name}"?`,
-      description: "The account will be hidden from lists but all transactions will be preserved. You can restore it later.",
+      description:
+        "The account will be hidden from lists but all transactions will be preserved. You can restore it later.",
       confirmLabel: "Archive",
       tone: "destructive",
     });
@@ -98,97 +119,129 @@ export default function AccountDetailPage() {
   };
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-2">
-          <Button asChild variant="ghost" size="icon"><Link href="/accounts"><ArrowLeft className="h-4 w-4" /><span className="sr-only">Back</span></Link></Button>
-          <h2 className="truncate text-xl font-semibold tracking-tight md:text-2xl">{a.name}</h2>
-          <Badge variant="muted" className="ml-2">{a.type}</Badge>
-          {a.archived ? <Badge variant="warning">Archived</Badge> : null}
-        </div>
-        <div className="flex items-center gap-2">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button variant="outline" size="icon" onClick={() => setEditOpen(true)} aria-label="Edit account"><Pencil className="h-4 w-4" /></Button>
-            </TooltipTrigger>
-            <TooltipContent>Edit account</TooltipContent>
-          </Tooltip>
-          {a.archived ? (
-            <Button variant="outline" size="sm" className="gap-2" onClick={onRestore}><ArchiveRestore className="h-4 w-4" /> Restore</Button>
-          ) : (
-            <Button variant="outline" size="sm" className="gap-2" onClick={onArchive}><Archive className="h-4 w-4" /> Archive</Button>
-          )}
-        </div>
-      </div>
-
-      <div>
-        <Card>
-          <CardContent className="p-5">
-            <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Current balance</p>
-                <p className="mt-1 tabular text-xl font-semibold sm:text-3xl">{formatCurrency(balance)}</p>
-              </div>
-              <div className="grid grid-cols-2 gap-x-6 gap-y-3 text-sm sm:grid-cols-3">
-                <div><p className="text-xs text-muted-foreground">Currency</p><p className="font-medium">{a.currency}</p></div>
-                {a.type === "CREDIT" && limit !== null ? <div><p className="text-xs text-muted-foreground">Credit limit</p><p className="tabular font-medium">{formatCurrency(limit)}</p></div> : null}
-                {a.type === "CREDIT" && availableCredit !== null ? <div><p className="text-xs text-muted-foreground">Available credit</p><p className="tabular font-medium">{formatCurrency(availableCredit)}</p></div> : null}
-                {a.type === "CREDIT" && a.statementDay ? <div><p className="text-xs text-muted-foreground">Statement day</p><p className="font-medium">{a.statementDay}</p></div> : null}
-                {a.type === "CREDIT" && a.dueDay ? <div><p className="text-xs text-muted-foreground">Due day</p><p className="font-medium">{a.dueDay}</p></div> : null}
-                {a.type === "SAVINGS" && a.savingsInterestRate ? (
-                  <div>
-                    <p className="text-xs text-muted-foreground">Savings interest</p>
-                    <p className="font-medium">{a.savingsInterestRate}% · {(a.savingsInterestFrequency ?? "QUARTERLY").toLowerCase()}</p>
-                  </div>
+    <PrivacyProvider>
+      <div className="space-y-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0">
+              <Link href="/accounts">
+                <ArrowLeft className="h-4 w-4" />
+                <span className="sr-only">Back</span>
+              </Link>
+            </Button>
+            <IconChip icon={<meta.Icon />} tint={meta.tint} />
+            <div className="min-w-0">
+              <h2 className="truncate text-[22px] font-semibold leading-tight tracking-[-0.025em] md:text-[26px]">
+                {a.name}
+              </h2>
+              <p className="flex items-center gap-2 truncate text-xs text-muted-foreground">
+                {meta.label}
+                {a.institution ? ` · ${a.institution}` : ""}
+                {a.archived ? (
+                  <span className="rounded-full bg-caution-fill/15 px-2 py-0.5 text-[10px] font-semibold text-caution">
+                    Archived
+                  </span>
                 ) : null}
-                {a.type === "SAVINGS" ? <div><p className="text-xs text-muted-foreground">Account opened</p><p className="font-medium">{format(new Date(a.createdAt), "MMM yyyy")}</p></div> : null}
-              </div>
+              </p>
             </div>
-            {a.institution ? (
-              <div className="mt-5 grid grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 text-sm sm:grid-cols-3">
-                {a.institution ? <div><p className="text-xs text-muted-foreground">Institution</p><p className="font-medium">{a.institution}</p></div> : null}
-              </div>
-            ) : null}
-            {util !== null ? (
+          </div>
+          <div className="flex items-center gap-2">
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="h-10 w-10"
+                  onClick={() => setEditOpen(true)}
+                  aria-label="Edit account"
+                >
+                  <Pencil className="h-4 w-4" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Edit account</TooltipContent>
+            </Tooltip>
+            {a.archived ? (
+              <Button variant="outline" className="h-10 gap-2" onClick={onRestore}>
+                <ArchiveRestore className="h-4 w-4" /> Restore
+              </Button>
+            ) : (
               <>
-                <Separator className="my-4" />
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-xs"><span>Utilization</span><span className="tabular">{formatPercent(util)}</span></div>
-                  <Progress value={Math.min(100, util * 100)} />
-                  <p className="text-xs text-muted-foreground">{formatCurrency(balance)} of {formatCurrency(limit!)}</p>
-                </div>
+                <Button variant="outline" className="h-10 gap-2" onClick={onArchive}>
+                  <Archive className="h-4 w-4" /> Archive
+                </Button>
+                <Button className="h-10 gap-1.5" onClick={() => setTxOpen(true)}>
+                  <Plus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Record transaction</span>
+                  <span className="sm:hidden">Record</span>
+                </Button>
               </>
-            ) : null}
-            {a.notes ? <><Separator className="my-4" /><p className="text-sm text-muted-foreground">{a.notes}</p></> : null}
-          </CardContent>
-        </Card>
-      </div>
+            )}
+          </div>
+        </div>
 
-      {insightAccountType && data.insights ? (
-        <AccountInsights
-          accountType={insightAccountType}
-          balance={balance}
-          creditLimit={limit}
-          insights={data.insights}
-          range={range}
-          onRangeChange={setRange}
+        <div className="grid grid-cols-1 gap-4 md:gap-5 xl:grid-cols-12">
+          <BalanceHero
+            account={a}
+            balance={balance}
+            ledger={ledger}
+            range={range}
+            onRangeChange={setRange}
+            className="xl:col-span-8"
+          />
+          <StatusCard account={a} balance={balance} insights={data.insights} className="xl:col-span-4" />
+        </div>
+
+        <PeriodTiles account={a} balance={balance} insights={data.insights} ledger={ledger} />
+        {/* Two independent columns: each card keeps its own height, so a card
+            growing (more statements, "Show more") never stretches its neighbour. */}
+        <div className="grid grid-cols-1 items-start gap-4 md:gap-5 xl:grid-cols-12">
+          <div className="flex min-w-0 flex-col gap-4 md:gap-5 xl:col-span-7">
+            {a.type === "CREDIT" ? (
+              <>
+                <UtilisationCard accountId={a.id} index={7} />
+                <MovementCard account={a} ledger={ledger} />
+                <ActivityHeatmapCard account={a} ledger={ledger} />
+              </>
+            ) : a.type === "LOAN" ? (
+              <LoanPaymentsCard account={a} />
+            ) : (
+              <>
+                <MovementCard account={a} ledger={ledger} />
+                <ActivityHeatmapCard account={a} ledger={ledger} />
+              </>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-4 md:gap-5 xl:col-span-5">
+            {a.type === "CREDIT" ? (
+              <>
+                <StatementsCard accountId={a.id} onEdit={() => setEditOpen(true)} index={6} />
+                <CategoriesCard ledger={ledger} insights={data.insights} />
+              </>
+            ) : a.type === "LOAN" ? (
+              <LoanPayoffCard account={a} balance={balance} />
+            ) : (
+              <>
+                <CategoriesCard ledger={ledger} insights={data.insights} />
+                <MoneyInCard ledger={ledger} />
+              </>
+            )}
+          </div>
+        </div>
+
+        <RecentActivityCard transactions={data.recentTransactions} wide />
+
+        <AccountEditDialog open={editOpen} onOpenChange={setEditOpen} account={a} />
+        <TransactionDialog
+          open={txOpen}
+          onOpenChange={setTxOpen}
+          defaultAccountId={a.id}
+          defaultType={a.type === "CREDIT" ? "EXPENSE" : undefined}
         />
-      ) : null}
 
-      <AccountEditDialog open={editOpen} onOpenChange={setEditOpen} account={a} />
-
-      <Card>
-        <CardHeader><CardTitle className="text-sm">Recent activity</CardTitle><CardDescription>Latest transactions for this account</CardDescription></CardHeader>
-        <CardContent className="px-0">
-          {data.recentTransactions.length === 0 ? (
-            <div className="px-6"><EmptyState title="Quiet so far" description="No transactions yet." /></div>
-          ) : (
-            <ul className="divide-y">{data.recentTransactions.map((t) => (<li key={t.id} className="px-4"><TransactionRow tx={t} /></li>))}</ul>
-          )}
-        </CardContent>
-      </Card>
-
-      <p className="text-center text-xs text-muted-foreground">Account created {format(new Date(a.createdAt), "PP")}</p>
-    </div>
+        <p className="text-center text-xs text-muted-foreground">
+          Account created {format(new Date(a.createdAt), "PP")}
+        </p>
+      </div>
+    </PrivacyProvider>
   );
 }

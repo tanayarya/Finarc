@@ -2,27 +2,27 @@
 
 import * as React from "react";
 import useSWR, { mutate } from "swr";
-import { Plus, Search, Trash2, Pencil, Filter, CalendarIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarIcon, Plus, Receipt, Search, X } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
-} from "@/components/ui/select";
-import {
-  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Calendar } from "@/components/ui/calendar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { DuesTab } from "@/components/transactions/dues-tab";
+import {
+  FlowRaceCard,
+  TransactionList,
+  WhereItWentCard,
+  useTransactionSummary,
+} from "@/components/transactions/transactions-overview";
+import { Segmented } from "@/components/kit/segmented";
+import { PrivacyProvider } from "@/components/kit/money";
 import { useConfirm } from "@/components/confirm-provider";
 import { useCurrency } from "@/components/currency-provider";
 import { useAppSettings } from "@/hooks/use-settings";
@@ -47,19 +47,24 @@ const TYPE_LABELS = {
   LOAN_PAYMENT: "Loan payment",
 } as const;
 
-const TYPE_CHIP_LABELS = {
-  INCOME: "Income",
-  EXPENSE: "Expense",
-  TRANSFER: "Transfer",
-  CREDIT_PAYMENT: "Card pay",
-  LOAN_PAYMENT: "Loan EMI",
-} as const;
-
 export default function TransactionsPage() {
+  return (
+    <PrivacyProvider>
+      <TransactionsView />
+    </PrivacyProvider>
+  );
+}
+
+function TransactionsView() {
   const { data: accounts } = useAccounts();
   const confirm = useConfirm();
   const { formatCurrency } = useCurrency();
   const { defaultAccountId: defaultAccId } = useAppSettings();
+  const [tab, setTab] = React.useState("transactions");
+  // Deep link: /transactions?tab=dues opens the Dues tab (used by the bills calendar).
+  React.useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "dues") setTab("dues");
+  }, []);
   const [open, setOpen] = React.useState(false);
   const [editTx, setEditTx] = React.useState<TransactionRow | null>(null);
   const [type, setType] = React.useState<string>("");
@@ -86,6 +91,7 @@ export default function TransactionsPage() {
   params.set("skip", String(page * pageSize));
 
   const { data, isLoading } = useSWR<ListResponse>(`/api/transactions?${params.toString()}`);
+  const summary = useTransactionSummary({ type, accountId, search: debounced }, dateFrom, dateTo);
 
   const onDelete = async (tx: TransactionRow) => {
     const ok = await confirm({
@@ -106,7 +112,7 @@ export default function TransactionsPage() {
             key.startsWith("/api/budgets") ||
             key.startsWith("/api/dashboard")),
         undefined,
-        { revalidate: true }
+        { revalidate: true },
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to delete");
@@ -119,169 +125,241 @@ export default function TransactionsPage() {
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const filtersActive = Boolean(type || accountId || debounced || dateFrom || dateTo);
+  const nothingYet = !isLoading && !!data && total === 0 && !filtersActive;
+  const clearFilters = () => {
+    setType("");
+    setAccountId("");
+    setSearch("");
+    setDebounced("");
+    setDateFrom(null);
+    setDateTo(null);
+    setPage(0);
+  };
+
+  const recordButton = (label: string) => (
+    <Button className="gap-1.5" onClick={() => setOpen(true)}>
+      <Plus className="h-4 w-4" /> {label}
+    </Button>
+  );
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
+    <div className="space-y-5">
+      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight md:text-2xl">Transactions</h2>
-          <p className="text-sm text-muted-foreground">
+          <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Transactions</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
             All movement of money: income, expenses, transfers, credit and loan payments.
           </p>
         </div>
-        <Button className="gap-1.5" onClick={() => setOpen(true)}>
-          <Plus className="h-4 w-4" /> Record transaction
-        </Button>
+        {tab === "transactions" && nothingYet ? null : recordButton("Record transaction")}
       </div>
 
-      <Tabs defaultValue="transactions">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
           <TabsTrigger value="transactions">Transactions</TabsTrigger>
           <TabsTrigger value="dues">Dues & Receivables</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="transactions">
-
-      <Card>
-        <CardHeader className="flex flex-col gap-3 pb-3 sm:flex-row sm:items-center sm:justify-between">
-          <CardTitle className="flex items-center gap-2 text-sm">
-            <Filter className="h-4 w-4 text-muted-foreground" /> Filters
-          </CardTitle>
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                placeholder="Search description, category, or amount"
-                className="h-9 w-full pl-8 sm:w-[260px]"
-                value={search}
-                onChange={(e) => { setSearch(e.target.value); setPage(0); }}
-              />
-            </div>
-            <Select value={type || "ALL"} onValueChange={(v) => { setType(v === "ALL" ? "" : v); setPage(0); }}>
-              <SelectTrigger className="h-9 w-[170px]"><SelectValue placeholder="All types" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All types</SelectItem>
-                <SelectItem value="INCOME">Income</SelectItem>
-                <SelectItem value="EXPENSE">Expense</SelectItem>
-                <SelectItem value="TRANSFER">Transfer</SelectItem>
-                <SelectItem value="CREDIT_PAYMENT">Credit payment</SelectItem>
-                <SelectItem value="LOAN_PAYMENT">Loan payment</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={accountId || "ALL"} onValueChange={(v) => { setAccountId(v === "ALL" ? "" : v); setPage(0); }}>
-              <SelectTrigger className="h-9 w-[180px]"><SelectValue placeholder="All accounts" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All accounts</SelectItem>
-                {(accounts ?? []).map((a) => (<SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>))}
-              </SelectContent>
-            </Select>
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="outline" size="sm" className="h-9 gap-1.5">
-                  <CalendarIcon className="h-3.5 w-3.5" />
-                  {dateFrom ? `${format(dateFrom, "MMM d")}${dateTo ? ` – ${format(dateTo, "MMM d")}` : ""}` : "Date range"}
-                </Button>
-              </PopoverTrigger>
-              <PopoverContent align="end" className="w-auto p-0">
-                <Calendar
-                  mode="range"
-                  numberOfMonths={2}
-                  selected={dateFrom ? { from: dateFrom, to: dateTo ?? undefined } : undefined}
-                  onSelect={(r) => { setDateFrom(r?.from ?? null); setDateTo(r?.to ?? null); setPage(0); }}
-                />
-                {dateFrom && (
-                  <div className="border-t px-3 py-2">
-                    <Button variant="ghost" size="sm" onClick={() => { setDateFrom(null); setDateTo(null); setPage(0); }}>Clear dates</Button>
-                  </div>
-                )}
-              </PopoverContent>
-            </Popover>
-          </div>
-        </CardHeader>
-
-        <CardContent className="px-0 pb-0">
-          {isLoading ? (
-            <div className="space-y-2 px-6 pb-6">
-              {Array.from({ length: 6 }).map((_, i) => (<Skeleton key={i} className="h-12 w-full" />))}
-            </div>
-          ) : !data || data.items.length === 0 ? (
-            <div className="px-6 pb-6">
-              <EmptyState title="Nothing matches" description="Adjust filters or record your first transaction." />
-            </div>
+        <TabsContent value="transactions" className="mt-5 space-y-5">
+          {nothingYet ? (
+            <EmptyState
+              art="list"
+              icon={<Receipt />}
+              title="No transactions yet"
+              description="Record income, spending and transfers to see where your money goes."
+              hints={[
+                { icon: <ArrowDownLeft />, label: "Income" },
+                { icon: <ArrowUpRight />, label: "Expenses" },
+                { icon: <ArrowLeftRight />, label: "Transfers" },
+              ]}
+              action={recordButton("Record your first transaction")}
+            />
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead className="w-[112px]">Type</TableHead>
-                  <TableHead>Description</TableHead>
-                  <TableHead>Account</TableHead>
-                  <TableHead>Category</TableHead>
-                  <TableHead className="w-[170px] text-right">Amount</TableHead>
-                  {data.runningBalances && <TableHead className="text-right">Balance</TableHead>}
-                  <TableHead className="w-20" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.items.map((t) => {
-                  const isInvestmentFlow = Boolean(t.trade);
-                  const sign = t.type === "INCOME" ? "+" : t.type === "EXPENSE" ? "-" : "";
-                  const tone = isInvestmentFlow ? "text-foreground" : t.type === "INCOME" ? "text-emerald-600 dark:text-emerald-400" : t.type === "EXPENSE" ? "text-rose-600 dark:text-rose-400" : "text-foreground";
-                  const accountLabel = (() => {
-                    if (t.type === "INCOME" || t.type === "EXPENSE") return t.account?.name ?? "—";
-                    return `${t.fromAccount?.name ?? "?"} → ${t.toAccount?.name ?? "?"}`;
-                  })();
-                  const label = isInvestmentFlow
-                    ? t.trade?.action === "SELL" || t.trade?.action === "MATURITY"
-                      ? "Redeem"
-                      : t.trade?.action === "DIVIDEND" || t.trade?.action === "INTEREST"
-                        ? "Inv income"
-                        : "Invest"
-                    : TYPE_CHIP_LABELS[t.type];
-                  return (
-                    <TableRow key={t.id}>
-                      <TableCell className="text-sm">{format(new Date(t.occurredAt), "MMM d, yyyy")}</TableCell>
-                      <TableCell className="w-[112px]"><Badge variant="muted" className="whitespace-nowrap text-[10px]">{label}</Badge></TableCell>
-                      <TableCell className="max-w-[260px] truncate">{t.description || <span className="text-muted-foreground">—</span>}</TableCell>
-                      <TableCell className="max-w-[200px] truncate text-sm text-muted-foreground">{accountLabel}</TableCell>
-                      <TableCell className="text-sm text-muted-foreground">{isInvestmentFlow ? t.trade?.holding?.name ?? "Investment" : t.category?.name ?? "—"}</TableCell>
-                      <TableCell className={cn("w-[170px] whitespace-nowrap text-right tabular font-medium", tone)}>{sign}{formatCurrency(t.amount)}</TableCell>
-                      {data.runningBalances && (
-                        <TableCell className="text-right tabular text-xs text-muted-foreground">
-                          {data.runningBalances[t.id] ? formatCurrency(data.runningBalances[t.id]) : "—"}
-                        </TableCell>
-                      )}
-                      <TableCell>
-                        <div className="flex gap-1">
-                          <Button variant="ghost" size="icon" onClick={() => onEdit(t)} aria-label="Edit">
-                            <Pencil className="h-4 w-4" />
-                          </Button>
-                          <Button variant="ghost" size="icon" onClick={() => onDelete(t)} aria-label="Delete">
-                            <Trash2 className="h-4 w-4" />
+            <>
+              <div className="grid grid-cols-1 gap-4 md:gap-5 xl:grid-cols-12">
+                <FlowRaceCard summary={summary} className="xl:col-span-8" />
+                <WhereItWentCard summary={summary} className="xl:col-span-4" />
+              </div>
+
+              {/* Filters: search + account + dates share a row on phones; type gets its own. */}
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="relative order-1 w-full sm:w-auto sm:min-w-[260px] sm:flex-1 xl:w-[310px] xl:flex-none">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    placeholder="Search description, category, amount"
+                    className="h-10 w-full rounded-full pl-10"
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value);
+                      setPage(0);
+                    }}
+                  />
+                </div>
+                <div className="order-3 w-full min-w-0 overflow-x-auto no-scrollbar xl:order-2 xl:w-auto xl:flex-1">
+                  <Segmented
+                    label="Transaction type"
+                    value={type || "ALL"}
+                    onChange={(v) => {
+                      setType(v === "ALL" ? "" : v);
+                      setPage(0);
+                    }}
+                    options={[
+                      { value: "ALL", label: "All types" },
+                      { value: "INCOME", label: "Income" },
+                      { value: "EXPENSE", label: "Expense" },
+                      { value: "TRANSFER", label: "Transfer" },
+                      { value: "CREDIT_PAYMENT", label: "Credit payment" },
+                      { value: "LOAN_PAYMENT", label: "Loan payment" },
+                    ]}
+                  />
+                </div>
+                <div className="order-2 flex min-w-0 flex-1 items-center gap-3 sm:flex-none xl:order-3">
+                  <Select
+                    value={accountId || "ALL"}
+                    onValueChange={(v) => {
+                      setAccountId(v === "ALL" ? "" : v);
+                      setPage(0);
+                    }}
+                  >
+                    <SelectTrigger
+                      className="h-10 min-w-0 flex-1 rounded-full sm:w-[180px] sm:flex-none"
+                      aria-label="Account"
+                    >
+                      <SelectValue placeholder="All accounts" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="ALL">All accounts</SelectItem>
+                      {(accounts ?? []).map((a) => (
+                        <SelectItem key={a.id} value={a.id}>
+                          {a.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        className={cn("h-10 shrink-0 gap-1.5 rounded-full px-3.5", dateFrom && "border-foreground/30")}
+                      >
+                        <CalendarIcon className="h-4 w-4" />
+                        <span className="max-sm:sr-only">
+                          {dateFrom
+                            ? `${format(dateFrom, "MMM d")}${dateTo ? ` – ${format(dateTo, "MMM d")}` : ""}`
+                            : "Date range"}
+                        </span>
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent align="end" className="w-auto p-0">
+                      <Calendar
+                        mode="range"
+                        numberOfMonths={2}
+                        selected={dateFrom ? { from: dateFrom, to: dateTo ?? undefined } : undefined}
+                        onSelect={(r) => {
+                          setDateFrom(r?.from ?? null);
+                          setDateTo(r?.to ?? null);
+                          setPage(0);
+                        }}
+                      />
+                      {dateFrom && (
+                        <div className="border-t px-3 py-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => {
+                              setDateFrom(null);
+                              setDateTo(null);
+                              setPage(0);
+                            }}
+                          >
+                            Clear dates
                           </Button>
                         </div>
-                      </TableCell>
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+                </div>
+              </div>
 
-        {data && data.total > pageSize ? (
-          <div className="flex items-center justify-between border-t px-6 py-3 text-sm text-muted-foreground">
-            <span>Showing {page * pageSize + 1}–{Math.min((page + 1) * pageSize, data.total)} of {data.total}</span>
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page === 0} onClick={() => setPage((p) => Math.max(0, p - 1))}>Previous</Button>
-              <Button variant="outline" size="sm" disabled={page >= totalPages - 1} onClick={() => setPage((p) => p + 1)}>Next</Button>
-            </div>
-          </div>
-        ) : null}
-      </Card>
+              <section className="surface p-3 md:p-4" aria-label="Transaction list">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 pt-1">
+                  <p className="text-sm font-semibold">
+                    {filtersActive ? "Matching transactions" : "All transactions"}
+                    {data ? (
+                      <span className="tabular ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                        {total}
+                      </span>
+                    ) : null}
+                  </p>
+                  {filtersActive ? (
+                    <Button variant="ghost" size="sm" className="h-8 gap-1 rounded-full" onClick={clearFilters}>
+                      <X className="h-3.5 w-3.5" /> Clear filters
+                    </Button>
+                  ) : null}
+                </div>
+
+                {isLoading ? (
+                  <div className="space-y-2 px-1" aria-busy="true" aria-label="Loading transactions">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <div key={i} className="shimmer h-14 rounded-2xl" />
+                    ))}
+                  </div>
+                ) : !data || data.items.length === 0 ? (
+                  <EmptyState
+                    bare
+                    art="list"
+                    icon={<Search />}
+                    title="Nothing matches these filters"
+                    description="Try a different search, type, account or date range."
+                    action={
+                      <Button variant="outline" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <TransactionList
+                    items={data.items}
+                    runningBalances={data.runningBalances}
+                    onEdit={onEdit}
+                    onDelete={onDelete}
+                  />
+                )}
+
+                {data && data.total > pageSize ? (
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 pt-3 text-sm text-muted-foreground">
+                    <span className="tabular">
+                      Showing {page * pageSize + 1}–{Math.min((page + 1) * pageSize, data.total)} of {data.total}
+                    </span>
+                    <div className="flex gap-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        disabled={page === 0}
+                        onClick={() => setPage((p) => Math.max(0, p - 1))}
+                      >
+                        Previous
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="rounded-full"
+                        disabled={page >= totalPages - 1}
+                        onClick={() => setPage((p) => p + 1)}
+                      >
+                        Next
+                      </Button>
+                    </div>
+                  </div>
+                ) : null}
+              </section>
+            </>
+          )}
         </TabsContent>
 
-        <TabsContent value="dues">
+        <TabsContent value="dues" className="mt-5">
           <DuesTab />
         </TabsContent>
       </Tabs>
@@ -291,7 +369,9 @@ export default function TransactionsPage() {
       {/* Edit dialog */}
       <TransactionDialog
         open={Boolean(editTx)}
-        onOpenChange={(o) => { if (!o) setEditTx(null); }}
+        onOpenChange={(o) => {
+          if (!o) setEditTx(null);
+        }}
         editTransaction={editTx}
       />
     </div>

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { ok, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
+import { createDue } from "@/lib/services/dues";
 import { z } from "zod";
 
 export const dynamic = "force-dynamic";
@@ -34,45 +35,7 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const input = createSchema.parse(body);
 
-    // Create the due entry
-    const due = await prisma.due.create({
-      data: {
-        type: input.type,
-        personName: input.personName,
-        amount: input.amount,
-        description: input.description ?? null,
-        dueDate: input.dueDate ?? null,
-        accountId: input.accountId,
-        notes: input.notes ?? null,
-      },
-    });
-
-    // Optionally create the corresponding transaction
-    if (input.createTransaction) {
-      if (input.type === "RECEIVABLE") {
-        // Money left your account (you gave it to someone)
-        await prisma.transaction.create({
-          data: {
-            type: "EXPENSE",
-            amount: input.amount,
-            occurredAt: new Date(),
-            description: `Lent to ${input.personName}${input.description ? ` — ${input.description}` : ""}`,
-            accountId: input.accountId,
-          },
-        });
-      } else {
-        // Money came into your account (someone gave it to you)
-        await prisma.transaction.create({
-          data: {
-            type: "INCOME",
-            amount: input.amount,
-            occurredAt: new Date(),
-            description: `Borrowed from ${input.personName}${input.description ? ` — ${input.description}` : ""}`,
-            accountId: input.accountId,
-          },
-        });
-      }
-    }
+    const { due } = await createDue(input);
 
     return ok(serialize(due), 201);
   } catch (e) {

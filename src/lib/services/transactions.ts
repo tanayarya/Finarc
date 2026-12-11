@@ -2,6 +2,7 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma, Transaction, TransactionType } from "@prisma/client";
 import type { z } from "zod";
 import { transactionCreateSchema, transactionUpdateSchema } from "@/lib/validators";
+import { defaultExpenseCategoryId } from "@/lib/finance/default-category";
 
 /**
  * Create a transaction with strict business-logic validation.
@@ -39,6 +40,12 @@ export async function createTransaction(
   if (input.toAccountId) data.toAccount = { connect: { id: input.toAccountId } };
   if (input.categoryId && input.type === "EXPENSE")
     data.category = { connect: { id: input.categoryId } };
+  // House rule: an expense saved without a category goes to the catch-all
+  // ("Miscellaneous"). Nothing is created if that category doesn't exist.
+  if (!input.categoryId && input.type === "EXPENSE") {
+    const fallback = await defaultExpenseCategoryId();
+    if (fallback) data.category = { connect: { id: fallback } };
+  }
   if (input.categoryId && input.type === "INCOME")
     data.category = { connect: { id: input.categoryId } };
 
@@ -127,6 +134,24 @@ export async function updateTransaction(
       taxDeductible: input.taxDeductible,
     },
   });
+}
+
+/**
+ * Moves an income or expense to another account, under the same account rules
+ * as createTransaction (used by the Telegram bot's "Change account" button).
+ */
+export async function moveTransactionToAccount(id: string, accountId: string) {
+  const txn = await prisma.transaction.findUnique({ where: { id } });
+  if (!txn) throw new Error("Transaction not found");
+  if (txn.type !== "INCOME" && txn.type !== "EXPENSE")
+    throw new Error("Only income or expense can change account");
+  await assertTransactionShape({
+    type: txn.type,
+    amount: txn.amount.toString(),
+    occurredAt: txn.occurredAt,
+    accountId,
+  });
+  return prisma.transaction.update({ where: { id }, data: { accountId } });
 }
 
 export async function deleteTransaction(id: string) {

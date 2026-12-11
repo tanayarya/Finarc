@@ -7,6 +7,7 @@ import { mutate } from "swr";
 import { format } from "date-fns";
 import { CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
+import { AnimatePresence, motion } from "motion/react";
 
 import {
   Dialog,
@@ -17,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { StatusButton } from "@/components/ui/status-button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -36,9 +38,27 @@ import { transactionCreateSchema } from "@/lib/validators";
 import { postJson, patchJson } from "@/lib/fetcher";
 import { evaluateAmountExpression } from "@/lib/amount-expression";
 import { useAccounts, useCategories, type TransactionRow } from "@/hooks/use-data";
+import { useCurrency } from "@/components/currency-provider";
+import { markFresh } from "@/lib/fresh-items";
+import { SaveCelebration } from "./save-celebration";
 import type { z } from "zod";
 
 type FormValues = z.input<typeof transactionCreateSchema> & { taxDeductible?: boolean };
+
+const TYPE_LABEL: Record<string, string> = {
+  EXPENSE: "Expense",
+  INCOME: "Income",
+  TRANSFER: "Transfer",
+  CREDIT_PAYMENT: "Card payment",
+  LOAN_PAYMENT: "Loan payment",
+};
+
+interface SaveSummary {
+  title: string;
+  amount: string;
+  amountClassName?: string;
+  detail?: string;
+}
 
 interface Props {
   open: boolean;
@@ -60,6 +80,7 @@ export function TransactionDialog({
   const { data: expenseCats } = useCategories("EXPENSE");
   const { data: incomeCats } = useCategories("INCOME");
   const isEdit = Boolean(editTransaction);
+  const { formatCurrency } = useCurrency();
 
   const form = useForm<FormValues>({
     resolver: zodResolver(transactionCreateSchema),
@@ -68,6 +89,18 @@ export function TransactionDialog({
 
   const type = form.watch("type");
   const amountField = form.register("amount");
+  const pillId = React.useId();
+
+  // Reads the amount back as money while typing, including sums like 1200+340.
+  const rawAmount = form.watch("amount");
+  const amountPreview = React.useMemo(() => {
+    const text = String(rawAmount ?? "").trim();
+    if (!text) return null;
+    const resolved = evaluateAmountExpression(text) ?? text;
+    const value = Number(resolved);
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return { value, expression: resolved !== text };
+  }, [rawAmount]);
 
   const resolveAmountExpression = React.useCallback(
     (event: React.FocusEvent<HTMLInputElement>) => {
@@ -80,11 +113,40 @@ export function TransactionDialog({
     [amountField, form]
   );
 
+  // After a save the button turns into a check for a beat, then the dialog closes.
+  const [saved, setSaved] = React.useState(false);
+  const [summary, setSummary] = React.useState<SaveSummary | null>(null);
+  const closeTimer = React.useRef<number | null>(null);
+  React.useEffect(() => () => {
+    if (closeTimer.current) window.clearTimeout(closeTimer.current);
+  }, []);
+
   React.useEffect(() => {
     if (open) {
+      setSaved(false);
+      setSummary(null);
       form.reset(getDefaults(defaultType, defaultAccountId, editTransaction));
     }
   }, [open, defaultType, defaultAccountId, editTransaction, form]);
+
+  const describeSave = (values: FormValues): SaveSummary => {
+    const amount = Number(values.amount);
+    const kind = values.type ?? "EXPENSE";
+    const sign = kind === "EXPENSE" ? "−" : kind === "INCOME" ? "+" : "";
+    const categories = kind === "INCOME" ? incomeCats : expenseCats;
+    const category = values.categoryId ? categories?.find((c) => c.id === values.categoryId)?.name : undefined;
+    const nameOf = (id?: string | null) => (id ? accounts?.find((a) => a.id === id)?.name : undefined);
+    const from = nameOf(values.accountId ?? values.fromAccountId);
+    const to = nameOf(values.toAccountId);
+    const route = from && to ? `${from} → ${to}` : from ?? to;
+    const when = values.occurredAt ? format(new Date(values.occurredAt as Date), "d MMM") : undefined;
+    return {
+      title: isEdit ? "Transaction updated" : `${TYPE_LABEL[kind] ?? "Transaction"} recorded`,
+      amount: Number.isFinite(amount) ? `${sign}${formatCurrency(amount)}` : String(values.amount),
+      amountClassName: kind === "EXPENSE" ? "text-negative" : kind === "INCOME" ? "text-positive" : undefined,
+      detail: [category, route, when].filter(Boolean).join(" · ") || undefined,
+    };
+  };
 
   const onSubmit = form.handleSubmit(async (values) => {
     try {
@@ -97,12 +159,20 @@ export function TransactionDialog({
           categoryId: values.categoryId,
           taxDeductible: values.taxDeductible ?? false,
         });
-        toast.success("Transaction updated");
+        markFresh(editTransaction.id);
+        const done = describeSave(values);
+        setSummary(done);
+        toast.success("Transaction updated", { description: [done.amount, done.detail].filter(Boolean).join(" · ") });
       } else {
-        await postJson("/api/transactions", values);
-        toast.success("Transaction recorded");
+        const created = await postJson<{ id?: string } | null>("/api/transactions", values);
+        markFresh(created?.id);
+        const done = describeSave(values);
+        setSummary(done);
+        toast.success("Transaction recorded", { description: [done.amount, done.detail].filter(Boolean).join(" · ") });
       }
-      onOpenChange(false);
+      setSaved(true);
+      // Long enough for the check and the amount to land before the dialog closes.
+      closeTimer.current = window.setTimeout(() => onOpenChange(false), 1000);
       mutate(
         (key) =>
           typeof key === "string" &&
@@ -150,11 +220,33 @@ export function TransactionDialog({
               render={({ field }) => (
                 <Tabs value={field.value} onValueChange={(v) => field.onChange(v)}>
                   <TabsList className="grid w-full grid-cols-5">
-                    <TabsTrigger value="EXPENSE">Expense</TabsTrigger>
-                    <TabsTrigger value="INCOME">Income</TabsTrigger>
-                    <TabsTrigger value="TRANSFER">Transfer</TabsTrigger>
-                    <TabsTrigger value="CREDIT_PAYMENT">Credit</TabsTrigger>
-                    <TabsTrigger value="LOAN_PAYMENT">Loan</TabsTrigger>
+                    {(
+                      [
+                        ["EXPENSE", "Expense"],
+                        ["INCOME", "Income"],
+                        ["TRANSFER", "Transfer"],
+                        ["CREDIT_PAYMENT", "Credit"],
+                        ["LOAN_PAYMENT", "Loan"],
+                      ] as const
+                    ).map(([value, label]) => {
+                      const active = field.value === value;
+                      return (
+                        <TabsTrigger
+                          key={value}
+                          value={value}
+                          className="relative min-w-0 px-1 data-[state=active]:bg-transparent sm:px-2"
+                        >
+                          {active ? (
+                            <motion.span
+                              layoutId={`tx-type-${pillId}`}
+                              transition={{ type: "spring", stiffness: 500, damping: 36 }}
+                              className="absolute inset-0 rounded-full bg-foreground"
+                            />
+                          ) : null}
+                          <span className={cn("relative transition-colors", active && "text-background")}>{label}</span>
+                        </TabsTrigger>
+                      );
+                    })}
                   </TabsList>
                 </Tabs>
               )}
@@ -171,10 +263,26 @@ export function TransactionDialog({
                 {...amountField}
                 onBlur={resolveAmountExpression}
               />
-              {form.formState.errors.amount && (
+              {form.formState.errors.amount ? (
                 <p className="text-xs text-destructive">
                   {form.formState.errors.amount.message as string}
                 </p>
+              ) : (
+                <AnimatePresence initial={false}>
+                  {amountPreview ? (
+                    <motion.p
+                      key="preview"
+                      initial={{ opacity: 0, y: -4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0, y: -4 }}
+                      transition={{ duration: 0.16 }}
+                      className="tabular truncate text-xs text-muted-foreground"
+                    >
+                      {amountPreview.expression ? "= " : ""}
+                      {formatCurrency(amountPreview.value)}
+                    </motion.p>
+                  ) : null}
+                </AnimatePresence>
               )}
             </div>
             <div className="space-y-1.5">
@@ -387,11 +495,23 @@ export function TransactionDialog({
 
           <DialogFooter className="gap-2 pt-2">
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
-            <Button type="submit" disabled={form.formState.isSubmitting}>
-              {form.formState.isSubmitting ? "Saving..." : isEdit ? "Update" : "Save transaction"}
-            </Button>
+            <StatusButton
+              type="submit"
+              status={form.formState.isSubmitting ? "pending" : saved ? "success" : "idle"}
+              pendingLabel="Saving..."
+              successLabel={isEdit ? "Updated" : "Saved"}
+            >
+              {isEdit ? "Update" : "Save transaction"}
+            </StatusButton>
           </DialogFooter>
         </form>
+        <SaveCelebration
+          show={saved && summary != null}
+          title={summary?.title ?? ""}
+          amount={summary?.amount ?? ""}
+          amountClassName={summary?.amountClassName}
+          detail={summary?.detail}
+        />
       </DialogContent>
     </Dialog>
   );
