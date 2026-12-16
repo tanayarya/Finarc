@@ -148,28 +148,44 @@
 
 /* Standalone iOS PWAs reserve space for the status bar and Home indicator. */
 @media (max-width: 767px) {
+  :root {
+    /* The tab bar sits just above the Home indicator (a little lower than a
+       plain 12px gap would put it), and 12px from the edge without one. */
+    --tabbar-bottom: max(0.75rem, calc(env(safe-area-inset-bottom) - 0.5rem));
+    --tabbar-height: 4rem;
+  }
+
   .safe-area-top {
     height: calc(3.75rem + env(safe-area-inset-top));
     padding-top: env(safe-area-inset-top);
+  }
+
+  /* Phones have no top bar: pages start just under the status bar. */
+  .safe-area-content-top {
+    padding-top: calc(0.75rem + env(safe-area-inset-top));
   }
 
   .safe-area-bottom {
     padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
   }
 
-  /* The floating tab bar sits 12px above the Home indicator. */
   .safe-area-float-bottom {
-    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    bottom: var(--tabbar-bottom);
   }
 
-  /* Lets the last row scroll clear of the tab bar and the floating add and chat
-     buttons stacked above it, so nothing at the bottom right sits under them. */
+  /* Lets the last row scroll clear of the tab bar and the chat button above it. */
   .safe-area-content-bottom {
-    padding-bottom: calc(13.5rem + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--tabbar-bottom) + var(--tabbar-height) + 4.5rem);
   }
 
+  /* Floating buttons stack 12px above the tab bar. */
   .safe-area-fab {
-    bottom: calc(5.5rem + env(safe-area-inset-bottom));
+    bottom: calc(var(--tabbar-bottom) + var(--tabbar-height) + 0.75rem);
+  }
+
+  /* Bottom sheets clear the Home indicator. */
+  .safe-area-sheet-bottom {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   }
 }
 

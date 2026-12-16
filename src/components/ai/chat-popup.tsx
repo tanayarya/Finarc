@@ -73,7 +73,7 @@ export function AIChatPopup() {
       {!open && (
         <Button
           onClick={() => setOpen(true)}
-          className="fixed bottom-[calc(10rem+env(safe-area-inset-bottom))] right-5 z-50 h-12 w-12 rounded-full bg-card text-foreground shadow-float ring-1 ring-border hover:bg-card md:bottom-8 md:right-8 md:h-14 md:w-14 md:bg-primary md:text-primary-foreground md:ring-0 md:hover:bg-primary/90"
+          className="safe-area-fab fixed right-4 z-50 h-12 w-12 rounded-full bg-card text-foreground shadow-float ring-1 ring-border hover:bg-card md:bottom-8 md:right-8 md:h-14 md:w-14 md:bg-primary md:text-primary-foreground md:ring-0 md:hover:bg-primary/90"
           size="icon"
           aria-label="Open AI chat"
         >

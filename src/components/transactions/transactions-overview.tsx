@@ -587,7 +587,7 @@ export function TransactionList({
       <div className="space-y-4">
         {groups.map((group, gi) => (
           <section key={group.key} aria-label={dayHeading(group.key, group.date)}>
-            <div className="sticky top-0 z-[1] flex items-center gap-3 bg-card/95 px-3 py-1.5 backdrop-blur">
+            <div className="sticky top-[env(safe-area-inset-top)] z-[1] flex items-center gap-3 bg-card/95 px-3 py-1.5 backdrop-blur md:top-0">
               <h4 className="text-xs font-semibold">{dayHeading(group.key, group.date)}</h4>
               <span className="h-px flex-1 bg-border" aria-hidden />
               {group.net !== 0 ? (
@@ -665,7 +665,8 @@ function TxItem({
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: "spring", stiffness: 320, damping: 30, delay: Math.min(index, 14) * 0.02 }}
       className={cn(
-        "group grid grid-cols-[2.25rem_minmax(0,1fr)_auto_auto] items-center gap-3 rounded-2xl px-3 py-2.5 transition-colors hover:bg-muted lg:grid-cols-[2.25rem_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_10rem_4.5rem]",
+        // Phones: icon, text and amount only; the whole row opens the actions menu.
+        "group relative grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-muted max-lg:active:bg-muted sm:px-3 lg:grid-cols-[2.25rem_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_10rem_4.5rem]",
         fresh && "fresh-flash",
       )}
     >
@@ -675,7 +676,8 @@ function TxItem({
         <p className="truncate text-sm font-medium">{title}</p>
         <p className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted-foreground">
           {title !== label ? (
-            <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium group-hover:bg-card">
+            // The icon already shows the type on phones; the line keeps its room for account and category.
+            <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-medium group-hover:bg-card max-sm:hidden">
               {label}
             </span>
           ) : null}
@@ -713,7 +715,7 @@ function TxItem({
       </div>
 
       {/* Actions: inline on desktop (shown on hover or focus), a menu on phones. */}
-      <div className="flex justify-end">
+      <div className="flex justify-end max-lg:contents">
         <div className="hidden gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:flex">
           <Button
             variant="ghost"
@@ -739,10 +741,10 @@ function TxItem({
             <Button
               variant="ghost"
               size="icon"
-              className="h-8 w-8 rounded-full lg:hidden"
-              aria-label="Transaction actions"
+              className="absolute inset-0 h-auto w-auto rounded-2xl hover:bg-transparent lg:hidden"
+              aria-label={`Actions for ${title}`}
             >
-              <MoreHorizontal className="h-4 w-4" />
+              <MoreHorizontal className="sr-only" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">

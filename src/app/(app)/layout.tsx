@@ -1,7 +1,6 @@
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/topbar";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
-import { MobileFab } from "@/components/layout/mobile-fab";
 import { PinGate } from "@/components/auth/pin-gate";
 import { AIChatPopup } from "@/components/ai/chat-popup";
 import { CommandPalette } from "@/components/layout/command-palette";
@@ -18,13 +17,17 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="min-h-0 flex-1 md:pb-3 md:pr-3">
             <main
               id="main-content"
-              className="app-scroll safe-area-content-bottom h-full overflow-y-auto overflow-x-hidden px-4 pt-4 md:rounded-panel md:bg-background md:px-6 md:pb-8 md:pt-6 md:shadow-card lg:px-8"
+              className="app-scroll safe-area-content-top safe-area-content-bottom h-full overflow-y-auto overflow-x-hidden px-4 md:rounded-panel md:bg-background md:px-6 md:pb-8 md:pt-6 md:shadow-card lg:px-8"
             >
               <div className="mx-auto w-full max-w-[1480px]">{children}</div>
             </main>
           </div>
           <MobileBottomNav />
-          <MobileFab />
+          {/* Phones: a frosted strip behind the status bar so content scrolls under it cleanly. */}
+          <div
+            aria-hidden
+            className="pointer-events-none fixed inset-x-0 top-0 z-30 h-[env(safe-area-inset-top)] bg-background/80 backdrop-blur-xl md:hidden"
+          />
         </div>
       </div>
       <AIChatPopup />

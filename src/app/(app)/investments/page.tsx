@@ -99,20 +99,21 @@ function InvestmentsView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Investments</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
             Track stocks, mutual funds, bonds, FDs, and provident fund.
           </p>
         </div>
         {empty ? null : (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="gap-1.5" onClick={onRefresh} disabled={refreshing}>
-              <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} /> Refresh
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="outline" className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={onRefresh} disabled={refreshing} aria-label="Refresh prices">
+              <RefreshCw className={cn("h-4 w-4", refreshing && "animate-spin")} /> <span className="max-sm:sr-only">Refresh</span>
             </Button>
-            <Button className="gap-1.5" onClick={() => setBuyOpen(true)}>
-              <Plus className="h-4 w-4" /> Buy / Add
+            <Button className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={() => setBuyOpen(true)} aria-label="Buy / Add">
+              <Plus className="h-4 w-4" /> <span className="max-sm:sr-only">Buy / Add</span>
             </Button>
           </div>
         )}

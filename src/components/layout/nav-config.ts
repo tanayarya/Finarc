@@ -16,6 +16,8 @@ export type NavSection = "overview" | "money" | "plan" | "system";
 export interface NavItem {
   href: string;
   label: string;
+  /** Shorter label for the phone tab bar. */
+  shortLabel?: string;
   icon: LucideIcon;
   /** Groups items under a heading in the expanded sidebar. */
   section?: NavSection;
@@ -40,14 +42,16 @@ export const navItems: NavItem[] = [
   { href: "/settings", label: "Settings", icon: Settings, section: "system" },
 ];
 
-// Used for mobile bottom nav (subset — 5 most used)
+// Phone tab bar: these sit either side of the add button; "More" holds the rest.
 export const mobileNavItems: NavItem[] = [
-  navItems[0], // Dashboard
+  { ...navItems[0], shortLabel: "Home" }, // Dashboard
   navItems[1], // Accounts
   navItems[2], // Transactions
-  navItems[3], // Recurring
-  navItems[7], // Reports
 ];
+
+export const mobileMoreItems: NavItem[] = navItems.filter(
+  (item) => !mobileNavItems.some((tab) => tab.href === item.href),
+);
 
 export function isNavActive(pathname: string, href: string) {
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(href + "/");

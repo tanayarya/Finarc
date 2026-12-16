@@ -22,13 +22,13 @@ import { useConfirm } from "@/components/confirm-provider";
 import { CURRENCIES } from "@/lib/currencies";
 
 const SETTINGS_TABS = [
-  { value: "appearance", label: "Appearance", Icon: Palette },
-  { value: "currency", label: "Currency", Icon: Globe },
-  { value: "security", label: "Security", Icon: ShieldCheck },
-  { value: "charges", label: "Trading Charges", Icon: Receipt },
-  { value: "telegram", label: "Notifications", Icon: Bell },
-  { value: "ai", label: "AI Assistant", Icon: Sparkles },
-  { value: "data", label: "Data", Icon: Database },
+  { value: "appearance", label: "Appearance", short: "Theme", Icon: Palette },
+  { value: "currency", label: "Currency", short: "Currency", Icon: Globe },
+  { value: "security", label: "Security", short: "Security", Icon: ShieldCheck },
+  { value: "charges", label: "Trading Charges", short: "Charges", Icon: Receipt },
+  { value: "telegram", label: "Notifications", short: "Alerts", Icon: Bell },
+  { value: "ai", label: "AI Assistant", short: "AI", Icon: Sparkles },
+  { value: "data", label: "Data", short: "Data", Icon: Database },
 ] as const;
 
 export default function SettingsPage() {
@@ -124,7 +124,7 @@ export default function SettingsPage() {
     <div className="space-y-5">
       <div>
         <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Settings</h2>
-        <p className="mt-1 text-sm text-muted-foreground">Manage appearance, currency, and your data backup.</p>
+        <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Manage appearance, currency, and your data backup.</p>
       </div>
 
       <Tabs
@@ -138,19 +138,21 @@ export default function SettingsPage() {
           );
         }}
       >
-        <div className="-mx-4 md:mx-0">
+        <div>
+          {/* Phones: every section visible at once as a grid of tiles, nothing to swipe. */}
           <TabsList
             ref={tabListRef}
-            className="flex w-full justify-start rounded-none border-0 bg-transparent px-4 [mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-28px),transparent)] md:inline-grid md:w-auto md:rounded-full md:border md:bg-card md:px-1 xl:[mask-image:none]"
+            className="max-md:grid max-md:h-auto max-md:w-full max-md:grid-flow-row max-md:grid-cols-4 max-md:gap-1 max-md:rounded-[22px] max-md:p-1.5 md:inline-grid md:w-auto md:rounded-full md:border md:bg-card md:px-1 md:[mask-image:linear-gradient(to_right,transparent,#000_16px,#000_calc(100%-28px),transparent)] xl:[mask-image:none]"
           >
-            {SETTINGS_TABS.map(({ value, label, Icon }) => (
+            {SETTINGS_TABS.map(({ value, label, short, Icon }) => (
               <TabsTrigger
                 key={value}
                 value={value}
-                className="shrink-0 gap-1.5 bg-card px-3.5 md:min-w-[5.5rem] md:bg-transparent md:px-4"
+                className="shrink-0 gap-1.5 max-md:h-[58px] max-md:min-w-0 max-md:flex-col max-md:gap-1 max-md:rounded-2xl max-md:px-1 max-md:text-[11px] md:min-w-[5.5rem] md:px-4"
               >
-                <Icon className="h-3.5 w-3.5" aria-hidden />
-                {label}
+                <Icon className="h-3.5 w-3.5 max-md:h-[18px] max-md:w-[18px]" aria-hidden />
+                <span className="md:hidden">{short}</span>
+                <span className="max-md:hidden">{label}</span>
               </TabsTrigger>
             ))}
           </TabsList>

@@ -4,13 +4,20 @@ import * as React from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import useSWR, { mutate } from "swr";
-import { ArrowLeft, Archive, ArchiveRestore, Pencil, Plus } from "lucide-react";
+import { ArrowLeft, Archive, ArchiveRestore, MoreHorizontal, Pencil, Plus } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { TransactionDialog } from "@/components/transactions/transaction-dialog";
 import { AccountEditDialog } from "@/components/accounts/account-edit-dialog";
 import type { AccountPeriodInsights } from "@/components/accounts/account-insights";
@@ -121,9 +128,53 @@ export default function AccountDetailPage() {
   return (
     <PrivacyProvider>
       <div className="space-y-5">
+        {/* Phones: back on the left, the main action and a menu on the right;
+            the account's name sits on its own row underneath. */}
+        <div className="-mb-2 flex items-center justify-between gap-2 sm:hidden">
+          <Button asChild variant="ghost" size="icon" className="-ml-2 h-10 w-10 rounded-full">
+            <Link href="/accounts">
+              <ArrowLeft className="h-5 w-5" />
+              <span className="sr-only">Back to accounts</span>
+            </Link>
+          </Button>
+          <div className="flex items-center gap-2">
+            {a.archived ? null : (
+              <Button className="h-9 gap-1.5 rounded-full px-3.5" onClick={() => setTxOpen(true)}>
+                <Plus className="h-4 w-4" /> Record
+              </Button>
+            )}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" className="h-9 w-9 rounded-full" aria-label="Account actions">
+                  <MoreHorizontal className="h-4 w-4" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-[11rem]">
+                <DropdownMenuItem onSelect={() => window.setTimeout(() => setEditOpen(true))}>
+                  <Pencil className="mr-2 h-4 w-4" /> Edit account
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                {a.archived ? (
+                  <DropdownMenuItem onSelect={() => void onRestore()}>
+                    <ArchiveRestore className="mr-2 h-4 w-4" /> Restore
+                  </DropdownMenuItem>
+                ) : (
+                  <DropdownMenuItem
+                    // Let the menu close before the confirm dialog takes focus.
+                    onSelect={() => window.setTimeout(() => void onArchive())}
+                    className="text-destructive"
+                  >
+                    <Archive className="mr-2 h-4 w-4" /> Archive
+                  </DropdownMenuItem>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </div>
+        </div>
+
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0">
+            <Button asChild variant="outline" size="icon" className="h-10 w-10 shrink-0 max-sm:hidden">
               <Link href="/accounts">
                 <ArrowLeft className="h-4 w-4" />
                 <span className="sr-only">Back</span>
@@ -145,7 +196,7 @@ export default function AccountDetailPage() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 max-sm:hidden">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

@@ -145,14 +145,18 @@ function TransactionsView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Transactions</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
             All movement of money: income, expenses, transfers, credit and loan payments.
           </p>
         </div>
-        {tab === "transactions" && nothingYet ? null : recordButton("Record transaction")}
+        {tab === "transactions" && nothingYet ? null : (
+          // Phones add from the tab bar's + button.
+          <div className="max-sm:hidden">{recordButton("Record transaction")}</div>
+        )}
       </div>
 
       <Tabs value={tab} onValueChange={setTab}>

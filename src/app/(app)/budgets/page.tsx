@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { cn } from "@/lib/utils";
 import { mutate } from "swr";
 import { Car, Plus, ShoppingBasket, Tag, Target, Utensils } from "lucide-react";
 import { toast } from "sonner";
@@ -73,16 +74,24 @@ function BudgetsView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Budgets</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Set spending caps per category and track progress.</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Set spending caps per category and track progress.</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex shrink-0 flex-wrap gap-2">
+          {/* Phones show one round add button for the tab that's open. */}
           <CategoryDialog
             trigger={
-              <Button variant="outline" className="gap-1.5">
-                <Tag className="h-4 w-4" /> New category
+              <Button
+                variant="outline"
+                className={cn("gap-1.5", "max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0", tab === "categories" ? "max-sm:border-0 max-sm:bg-primary max-sm:text-primary-foreground" : "max-sm:hidden")}
+                aria-label="New category"
+              >
+                <Tag className="h-4 w-4 max-sm:hidden" />
+                <Plus className="hidden h-4 w-4 max-sm:block" />
+                <span className="max-sm:sr-only">New category</span>
               </Button>
             }
           />
@@ -90,8 +99,11 @@ function BudgetsView() {
           {empty && tab === "budgets" ? null : (
             <BudgetDialog
               trigger={
-                <Button className="gap-1.5">
-                  <Plus className="h-4 w-4" /> New budget
+                <Button
+                  className={cn("gap-1.5", "max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0", tab === "categories" && "max-sm:hidden")}
+                  aria-label="New budget"
+                >
+                  <Plus className="h-4 w-4" /> <span className="max-sm:sr-only">New budget</span>
                 </Button>
               }
             />

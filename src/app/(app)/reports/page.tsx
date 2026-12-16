@@ -56,7 +56,7 @@ function ReportsView() {
       <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Reports</h2>
-          <p className="mt-1 text-sm text-muted-foreground">{data?.range.label ?? "Loading…"}</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">{data?.range.label ?? "Loading…"}</p>
         </div>
         <RangePicker value={range} onChange={setRange} />
       </div>

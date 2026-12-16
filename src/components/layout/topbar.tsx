@@ -2,20 +2,12 @@
 
 import * as React from "react";
 import { usePathname } from "next/navigation";
-import Link from "next/link";
 import { AnimatePresence, motion } from "motion/react";
-import { Menu, Moon, Search, Sun } from "lucide-react";
+import { Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
-import { isNavActive, navItems, navSectionLabels, type NavSection } from "./nav-config";
+import { isNavActive, navItems } from "./nav-config";
 import { QuickAddButton } from "@/components/transactions/quick-add-button";
 import { OPEN_COMMAND_PALETTE_EVENT } from "@/lib/app-events";
 
@@ -40,12 +32,14 @@ export function TopBar() {
   return (
     <header
       className={cn(
-        "safe-area-top sticky top-0 z-30 flex h-[3.75rem] shrink-0 items-center gap-2 border-b border-border/60 bg-background/80 px-3 backdrop-blur-xl",
-        "md:shell-dark md:static md:h-16 md:gap-4 md:border-0 md:bg-transparent md:pl-1 md:pr-3 md:backdrop-blur-none"
+        // Phones have no top bar: each page shows its own title, and the tab bar's
+        // More sheet holds search, theme and the other pages. It stays mounted
+        // (hidden) because the quick-add button inside owns the N shortcut and
+        // the open-transaction event the tab bar's add button sends.
+        "hidden h-[3.75rem] shrink-0 items-center gap-2 px-3",
+        "md:shell-dark md:static md:flex md:h-16 md:gap-4 md:border-0 md:bg-transparent md:pl-1 md:pr-3 md:backdrop-blur-none"
       )}
     >
-      <MobileNavSheet pathname={pathname} />
-
       <h1 className="min-w-0 truncate text-[17px] font-semibold tracking-tight md:w-40 md:text-lg">
         {pageLabel(pathname)}
       </h1>
@@ -63,19 +57,7 @@ export function TopBar() {
       </button>
 
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
-        <Button
-          variant="ghost"
-          size="icon"
-          className="md:hidden"
-          aria-label="Search pages or actions"
-          onClick={openCommandPalette}
-        >
-          <Search className="h-[18px] w-[18px]" />
-        </Button>
-        {/* Stays mounted on phones too: it owns the N shortcut and the open-transaction event. */}
-        <div className="hidden sm:block">
-          <QuickAddButton />
-        </div>
+        <QuickAddButton />
         <ThemeToggle />
       </div>
     </header>
@@ -109,70 +91,5 @@ function ThemeToggle() {
         </motion.span>
       </AnimatePresence>
     </Button>
-  );
-}
-
-const SHEET_SECTIONS: NavSection[] = ["overview", "money", "plan", "system"];
-
-function MobileNavSheet({ pathname }: { pathname: string }) {
-  const [open, setOpen] = React.useState(false);
-
-  // Close the sheet once navigation lands on a new page.
-  React.useEffect(() => {
-    setOpen(false);
-  }, [pathname]);
-
-  return (
-    <Sheet open={open} onOpenChange={setOpen}>
-      <SheetTrigger asChild>
-        <Button variant="ghost" size="icon" className="-ml-1 shrink-0 md:hidden">
-          <Menu className="h-5 w-5" />
-          <span className="sr-only">Open navigation</span>
-        </Button>
-      </SheetTrigger>
-      <SheetContent side="left" className="w-[84%] max-w-[320px] border-r-0 bg-canvas p-0">
-        <SheetHeader className="px-5 pb-2 pt-[calc(1.25rem+env(safe-area-inset-top))]">
-          <SheetTitle className="flex items-center gap-2">
-            <img src="/logo.svg" alt="Finarc" className="h-7 w-auto" />
-          </SheetTitle>
-        </SheetHeader>
-        <nav aria-label="Main" className="space-y-4 px-3 pb-8">
-          {SHEET_SECTIONS.map((section) => {
-            const items = navItems.filter((item) => item.section === section);
-            if (items.length === 0) return null;
-            return (
-              <div key={section}>
-                <p className="px-3 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-muted-foreground/80">
-                  {navSectionLabels[section]}
-                </p>
-                <ul className="space-y-1">
-                  {items.map((item) => {
-                    const Icon = item.icon;
-                    const active = isNavActive(pathname, item.href);
-                    return (
-                      <li key={item.href}>
-                        <Link
-                          href={item.href}
-                          aria-current={active ? "page" : undefined}
-                          className={cn(
-                            "flex h-11 items-center gap-3 rounded-full px-3.5 text-sm font-medium transition-colors",
-                            active
-                              ? "bg-card text-foreground shadow-card ring-1 ring-border"
-                              : "text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground"
-                          )}
-                        >
-                          <Icon className={cn("h-[18px] w-[18px]", active && "text-brand")} />
-                          {item.label}
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </div>
-            );
-          })}
-        </nav>
-      </SheetContent>
-    </Sheet>
   );
 }

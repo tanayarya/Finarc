@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { cn } from "@/lib/utils";
 import { Plus, Search, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -66,11 +67,11 @@ function AccountsView() {
   const noAccountsAtAll = !isLoading && activeAccounts.length === 0 && statusFilter === "ACTIVE" && !search;
   const filtered = search !== "" || typeFilter !== "ALL";
 
-  const newAccountButton = (label: string) => (
+  const newAccountButton = (label: string, compact = false) => (
     <AccountDialog
       trigger={
-        <Button className="gap-1.5">
-          <Plus className="h-4 w-4" /> {label}
+        <Button className={cn("gap-1.5", compact && "max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0")} aria-label={compact ? label : undefined}>
+          <Plus className="h-4 w-4" /> <span className={cn(compact && "max-sm:sr-only")}>{label}</span>
         </Button>
       }
     />
@@ -78,14 +79,15 @@ function AccountsView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Accounts</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
             Ledger-style accounts. Balances update only through transactions.
           </p>
         </div>
-        {noAccountsAtAll ? null : newAccountButton("New account")}
+        {noAccountsAtAll ? null : newAccountButton("New account", true)}
       </div>
 
       {isLoading ? (

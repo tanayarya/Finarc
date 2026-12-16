@@ -127,18 +127,19 @@ function RecurringView() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Recurring</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Manage recurring income, expenses, and transfers.</p>
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">Manage recurring income, expenses, and transfers.</p>
         </div>
         {empty ? null : (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" className="gap-1.5" onClick={onMaterialize}>
-              <CalendarClock className="h-4 w-4" /> Run due now
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <Button variant="outline" className="gap-1.5 max-sm:h-10 max-sm:rounded-full max-sm:px-3.5" onClick={onMaterialize}>
+              <CalendarClock className="h-4 w-4" /> Run due<span className="max-sm:hidden"> now</span>
             </Button>
-            <Button className="gap-1.5" onClick={() => setCreateOpen(true)}>
-              <Plus className="h-4 w-4" /> New rule
+            <Button className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={() => setCreateOpen(true)} aria-label="New rule">
+              <Plus className="h-4 w-4" /> <span className="max-sm:sr-only">New rule</span>
             </Button>
           </div>
         )}

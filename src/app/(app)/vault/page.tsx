@@ -152,15 +152,16 @@ export default function VaultPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        {/* Phones: title and actions share one row; the description is for wider screens. */}
+        <div className="min-w-0">
           <h2 className="text-[26px] font-semibold leading-tight tracking-[-0.025em] md:text-[30px]">Document vault</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
+          <p className="mt-1 hidden text-sm text-muted-foreground sm:block">
             Receipts, statements, and records secured alongside your financial history.
           </p>
         </div>
-        <Button className="gap-1.5" onClick={() => setCreateOpen(true)}>
-          <FileUp className="h-4 w-4" /> Add document
+        <Button className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={() => setCreateOpen(true)} aria-label="Add document">
+          <FileUp className="h-4 w-4" /> <span className="max-sm:sr-only">Add document</span>
         </Button>
       </div>
 
