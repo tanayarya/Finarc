@@ -1,13 +1,21 @@
 "use client";
 
 import { useTheme } from "next-themes";
+import * as React from "react";
 import { Toaster as Sonner } from "sonner";
+import { haptic } from "@/lib/haptics";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-/* Each kind gets a round badge whose mark draws itself in; see .toast-mark in globals.css. */
+/* Each kind gets a round badge whose mark draws itself in; see .toast-mark in globals.css.
+   The badge mounting is also the moment to buzz (Android; nothing on iPhone or desktop). */
+
+function useToastHaptic(kind: "success" | "error" | "warning") {
+  React.useEffect(() => haptic(kind), [kind]);
+}
 
 function SuccessMark() {
+  useToastHaptic("success");
   return (
     <span className="toast-mark bg-positive-fill" data-kind="success">
       <svg viewBox="0 0 24 24" aria-hidden>
@@ -18,6 +26,7 @@ function SuccessMark() {
 }
 
 function ErrorMark() {
+  useToastHaptic("error");
   return (
     <span className="toast-mark bg-negative-fill" data-kind="error">
       <svg viewBox="0 0 24 24" aria-hidden>
@@ -40,6 +49,7 @@ function InfoMark() {
 }
 
 function WarningMark() {
+  useToastHaptic("warning");
   return (
     <span className="toast-mark bg-caution-fill" data-kind="warning">
       <svg viewBox="0 0 24 24" aria-hidden>

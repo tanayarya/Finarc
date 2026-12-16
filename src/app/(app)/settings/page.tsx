@@ -20,6 +20,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { useCurrency } from "@/components/currency-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { CURRENCIES } from "@/lib/currencies";
+import { haptic, hapticsEnabled, hapticsSupported, setHapticsEnabled } from "@/lib/haptics";
 
 const SETTINGS_TABS = [
   { value: "appearance", label: "Appearance", short: "Theme", Icon: Palette },
@@ -169,6 +170,7 @@ export default function SettingsPage() {
               </div>
             </CardContent>
           </Card>
+          <HapticsSetting />
         </TabsContent>
 
         <TabsContent value="currency">
@@ -1392,6 +1394,36 @@ function AISettings() {
         </div>
 
         <Button onClick={onSave} disabled={saving}>{saving ? "Saving..." : "Save AI settings"}</Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+/** Only on phones that can vibrate (Android); iPhones and desktops never see it. */
+function HapticsSetting() {
+  const [supported, setSupported] = React.useState(false);
+  const [on, setOn] = React.useState(true);
+  React.useEffect(() => {
+    setSupported(hapticsSupported());
+    setOn(hapticsEnabled());
+  }, []);
+  if (!supported) return null;
+  return (
+    <Card className="mt-4">
+      <CardContent className="flex items-center justify-between gap-4 pt-6">
+        <div>
+          <p className="text-sm font-medium">Haptic feedback</p>
+          <p className="text-xs text-muted-foreground">A light buzz when you save, tap the tab bar or numbers roll in</p>
+        </div>
+        <Switch
+          checked={on}
+          aria-label="Haptic feedback"
+          onCheckedChange={(v) => {
+            setHapticsEnabled(v);
+            setOn(v);
+            if (v) haptic("success");
+          }}
+        />
       </CardContent>
     </Card>
   );

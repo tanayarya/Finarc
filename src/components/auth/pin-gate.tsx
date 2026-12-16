@@ -6,6 +6,7 @@ import { useSWRConfig } from "swr";
 import { motion, useAnimationControls } from "motion/react";
 import { Delete, KeyRound, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 interface Props {
   children: React.ReactNode;
@@ -59,6 +60,7 @@ export function PinGate({ children }: Props) {
   const { mutate } = useSWRConfig();
   const markAuthenticated = React.useCallback(() => {
     sessionStorage.setItem(SESSION_KEY, "true");
+    haptic("success");
     setAuthenticated(true);
     // Anything requested while locked (e.g. the currency setting) was refused;
     // fetch it again now that the session is valid.
@@ -160,6 +162,7 @@ export function PinGate({ children }: Props) {
   const shake = useAnimationControls();
   React.useEffect(() => {
     if (!error) return;
+    haptic("error");
     void shake.start({ x: [0, -10, 10, -7, 7, -3, 0], transition: { duration: 0.42 } });
   }, [error, shake]);
 
@@ -186,10 +189,12 @@ export function PinGate({ children }: Props) {
   };
   const press = (digit: string) => {
     if (loading || value.length >= 6) return;
+    haptic("tap");
     setValue(value + digit);
   };
   const backspace = () => {
     if (loading) return;
+    haptic("selection");
     setValue(value.slice(0, -1));
   };
 

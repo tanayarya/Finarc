@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import NumberFlow, { type Format } from "@number-flow/react";
+import { rollTicks } from "@/lib/haptics";
 import { useReducedMotion } from "motion/react";
 import { Eye, EyeOff } from "lucide-react";
 import { useCurrency } from "@/components/currency-provider";
@@ -90,6 +91,9 @@ export function useMoney() {
 }
 
 const ROLL = { duration: 750, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
+
+/** Ratchet ticks while figures roll (Android only; one burst per page update). */
+const onRollStart = () => rollTicks(ROLL.duration);
 
 /**
  * Starts at 0 and settles on `value`, so figures roll up when a widget lands
@@ -209,6 +213,7 @@ export function Amount({
           locales={locale}
           transformTiming={ROLL}
           spinTiming={ROLL}
+          onAnimationsStart={onRollStart}
         />
       )}
     </span>
@@ -244,6 +249,7 @@ export function Num({
       className={cn("tabular", className)}
       transformTiming={ROLL}
       spinTiming={ROLL}
+      onAnimationsStart={onRollStart}
     />
   );
 }

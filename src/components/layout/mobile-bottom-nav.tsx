@@ -10,6 +10,7 @@ import { ChevronRight, Grid2x2, LogOut, Monitor, Moon, Plus, Search, Sun } from 
 import { isNavActive, mobileMoreItems, mobileNavItems, type NavItem } from "./nav-config";
 import { OPEN_COMMAND_PALETTE_EVENT, OPEN_TRANSACTION_EVENT } from "@/lib/app-events";
 import { cn } from "@/lib/utils";
+import { haptic } from "@/lib/haptics";
 
 /**
  * Phone navigation: a tab bar pinned just above the Home indicator, with the
@@ -37,7 +38,10 @@ export function MobileBottomNav() {
           <li className="flex flex-1 items-center justify-center">
             <button
               type="button"
-              onClick={() => window.dispatchEvent(new Event(OPEN_TRANSACTION_EVENT))}
+              onClick={() => {
+                haptic("tap");
+                window.dispatchEvent(new Event(OPEN_TRANSACTION_EVENT));
+              }}
               aria-label="Add transaction"
               className="group grid h-[46px] w-[46px] place-items-center rounded-full bg-primary text-primary-foreground shadow-float outline-none transition-transform active:scale-90 focus-visible:ring-2 focus-visible:ring-ring"
             >
@@ -50,7 +54,10 @@ export function MobileBottomNav() {
           <li className="flex-1">
             <button
               type="button"
-              onClick={() => setMoreOpen(true)}
+              onClick={() => {
+                haptic("selection");
+                setMoreOpen(true);
+              }}
               aria-haspopup="dialog"
               aria-expanded={moreOpen}
               aria-current={onMorePage ? "page" : undefined}
@@ -90,7 +97,12 @@ function TabLink({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
   return (
     <li className="flex-1">
-      <Link href={item.href} aria-current={active ? "page" : undefined} className={tabClass(active)}>
+      <Link
+        href={item.href}
+        aria-current={active ? "page" : undefined}
+        onClick={() => haptic("selection")}
+        className={tabClass(active)}
+      >
         {active ? <ActivePill /> : null}
         <Icon className={cn("relative h-5 w-5", active && "text-brand")} strokeWidth={active ? 2.2 : 1.9} />
         <span className="relative leading-none">{item.shortLabel ?? item.label}</span>
