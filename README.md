@@ -37,7 +37,7 @@ A self-hosted, modern personal finance operating system. Track accounts, budgets
 
 1. Click "Deploy"
 2. Wait 2-3 minutes for the build to complete
-3. The database tables are created automatically during build
+3. The database tables are created automatically during build, and updated on every later production deploy. If an update would delete data, the build stops and your current version stays live
 4. Open your app URL — you'll see the PIN screen
 
 ### Step 5: Login
@@ -135,6 +135,9 @@ All other config (Telegram bot token, OpenAI key, currency, etc.) is managed thr
 
 **Build fails with "URL must start with postgresql://"**
 → Your connection string is wrong. Make sure it starts with `postgresql://` not something else.
+
+**"The table ... does not exist in the current database"**
+→ The database is older than the app. Redeploy on Vercel (tables are updated during the production build). If you set a custom Build Command in Vercel, clear it so `vercel-build` runs.
 
 **PIN 123456 doesn't work**
 → Database connection failed. Check your DATABASE_URL is correct and the database is accessible.
