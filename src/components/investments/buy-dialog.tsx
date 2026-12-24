@@ -4,7 +4,7 @@ import * as React from "react";
 import { useForm, Controller } from "react-hook-form";
 import { mutate } from "swr";
 import { addMonths, format } from "date-fns";
-import { CalendarIcon, Search, RefreshCw } from "lucide-react";
+import { Search, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -14,13 +14,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-error";
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { postJson, fetcher } from "@/lib/fetcher";
 import { useAccounts } from "@/hooks/use-data";
+import { fundsErrorMessage, useFundsCheck } from "@/hooks/use-funds-check";
 import { useAppSettings } from "@/hooks/use-settings";
+import { useCurrency } from "@/components/currency-provider";
 import { ASSET_CLASS_LIST, isSipEligible, getTypeForAssetClass } from "@/lib/finance/asset-classes";
 
 interface SearchResult { symbol: string; name: string; exchange?: string; type: string }
@@ -52,6 +54,10 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const [searching, setSearching] = React.useState(false);
   const [skipTransaction, setSkipTransaction] = React.useState(false);
   const [fetchingPrice, setFetchingPrice] = React.useState(false);
+  // Missing fields are pointed out only after a first try to save.
+  const [tried, setTried] = React.useState(false);
+  const [serverFundsError, setServerFundsError] = React.useState<string | null>(null);
+  const { formatCurrency } = useCurrency();
 
   const form = useForm<FormValues>({
     defaultValues: getDefaults(),
@@ -68,12 +74,66 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const isCommodity = ["GOLD", "SILVER"].includes(assetClass);
   const needsSearch = ["STOCKS_INDIA", "STOCKS_US", "ETF", "MUTUAL_FUND"].includes(assetClass);
 
+  // What this purchase takes out of the account today. Existing holdings and SIPs take nothing now.
+  const accountId = form.watch("accountId");
+  const units = Number(form.watch("units")) || 0;
+  const pricePerUnit = Number(form.watch("pricePerUnit")) || 0;
+  const amount = isRD || isPF || isFixedIncome ? units : units * pricePerUnit;
+  const cost = isRD || (!isRecurring && !skipTransaction) ? amount : 0;
+  const funds = useFundsCheck(accountId, cost);
+  const fundsError = funds.error ?? serverFundsError;
+  React.useEffect(() => setServerFundsError(null), [cost, accountId]);
+
+  const occurredAt = form.watch("occurredAt");
+  const maturityDate = form.watch("maturityDate");
+  const paysOnMaturity = isRD || (isFixedIncome && form.watch("interestFreq") === "ON_MATURITY");
+  const maturityMissing = paysOnMaturity && !maturityDate;
+  const maturityTooEarly =
+    (isRD || isFixedIncome) && Boolean(maturityDate) && new Date(maturityDate) <= new Date(occurredAt);
+  const maturityError = maturityTooEarly
+    ? "Must be after the purchase date"
+    : maturityMissing && tried
+      ? "Pick the maturity date"
+      : null;
+  const rate = Number(form.watch("interestRate")) || 0;
+  const maturityDays = maturityDate ? Math.round((new Date(maturityDate).getTime() - new Date(occurredAt).getTime()) / 86_400_000) : 0;
+  const maturityValue =
+    assetClass === "FIXED_DEPOSIT" && paysOnMaturity && units > 0 && rate > 0 && maturityDays > 0
+      ? units + (units * rate * maturityDays) / 36_500
+      : null;
+
+  // On phones the option list opens over the save button; a tap that closes a
+  // list must never carry through and save the form.
+  const listClosedAt = React.useRef(0);
+  const onListOpenChange = (listOpen: boolean) => {
+    if (!listOpen) listClosedAt.current = Date.now();
+  };
+
+  const refresh = () => {
+    mutate("/api/investments");
+    mutate("/api/recurring");
+    mutate(
+      (key) =>
+        typeof key === "string" &&
+        ["/api/accounts", "/api/dashboard", "/api/transactions", "/api/commitments"].some((p) => key.startsWith(p)),
+      undefined,
+      { revalidate: true },
+    );
+  };
+  const showError = (e: unknown) => {
+    const message = fundsErrorMessage(e);
+    if (message) setServerFundsError(message);
+    else toast.error(e instanceof Error ? e.message : "Failed");
+  };
+
   React.useEffect(() => {
     if (open) {
       form.reset({ ...getDefaults(), accountId: defaultInvestmentAccountId ?? "" });
       setSearchQuery("");
       setSearchResults([]);
       setSkipTransaction(false);
+      setTried(false);
+      setServerFundsError(null);
     }
   }, [open, form]);
 
@@ -95,6 +155,7 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       form.setValue("sipAmount", "");
       form.setValue("interestRate", "");
       form.setValue("maturityDate", "");
+      setTried(false);
       prevAssetClass.current = assetClass;
     }
   }, [assetClass, sipEligible, form]);
@@ -136,8 +197,10 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     finally { setFetchingPrice(false); }
   };
 
-  const onSubmit = form.handleSubmit(async (values) => {
+  const save = form.handleSubmit(async (values) => {
+    setTried(true);
     if (!values.accountId) { toast.error("Select an account"); return; }
+    if (funds.error) { form.setFocus("units"); return; }
 
     const type = getTypeForAssetClass(values.assetClass);
 
@@ -145,7 +208,7 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
     if (values.assetClass === "RECURRING_DEPOSIT") {
       if (!values.units || Number(values.units) <= 0) { toast.error("Enter monthly RD installment"); return; }
       if (!values.interestRate || Number(values.interestRate) <= 0) { toast.error("Enter RD interest rate"); return; }
-      if (!values.maturityDate) { toast.error("Select RD maturity date"); return; }
+      if (maturityMissing || maturityTooEarly) return;
       try {
         const holdingName = values.name || "Recurring Deposit";
         const investment = await postJson<{ holdingId: string }>("/api/investments", {
@@ -177,10 +240,8 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         });
         toast.success("Recurring deposit set up");
         onOpenChange(false);
-        mutate("/api/investments");
-        mutate("/api/recurring");
-        mutate((key) => typeof key === "string" && (key.startsWith("/api/accounts") || key.startsWith("/api/dashboard")), undefined, { revalidate: true });
-      } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+        refresh();
+      } catch (e) { showError(e); }
       return;
     }
 
@@ -220,9 +281,8 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
 
         toast.success(isPF ? "PF contribution set up" : "Recurring investment set up");
         onOpenChange(false);
-        mutate("/api/investments");
-        mutate("/api/recurring");
-      } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+        refresh();
+      } catch (e) { showError(e); }
       return;
     }
 
@@ -244,8 +304,8 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         });
         toast.success("PF balance recorded");
         onOpenChange(false);
-        mutate("/api/investments");
-      } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+        refresh();
+      } catch (e) { showError(e); }
       return;
     }
 
@@ -267,20 +327,22 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         });
         toast.success("Commodity recorded");
         onOpenChange(false);
-        mutate("/api/investments");
-      } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+        refresh();
+      } catch (e) { showError(e); }
       return;
     }
 
     // One-time fixed income: bonds and fixed deposits are entered as a single amount.
     if (isFixedIncome) {
       if (!values.units || Number(values.units) <= 0) { toast.error("Enter valid amount"); return; }
+      if (maturityMissing || maturityTooEarly) return;
+      const holdingName = values.name.trim() || (isBond ? "Bond" : "Fixed Deposit");
       try {
         await postJson("/api/investments", {
           type,
           assetClass: values.assetClass,
-          symbol: values.symbol || values.name.replace(/\s+/g, "-").toUpperCase(),
-          name: values.name,
+          symbol: values.symbol || holdingName.replace(/\s+/g, "-").toUpperCase(),
+          name: holdingName,
           units: values.units,
           pricePerUnit: 1,
           occurredAt: values.occurredAt,
@@ -298,10 +360,8 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
         });
         toast.success("Investment recorded");
         onOpenChange(false);
-        mutate("/api/investments");
-        mutate("/api/recurring");
-        mutate((key) => typeof key === "string" && (key.startsWith("/api/accounts") || key.startsWith("/api/dashboard")), undefined, { revalidate: true });
-      } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+        refresh();
+      } catch (e) { showError(e); }
       return;
     }
 
@@ -329,11 +389,19 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       });
       toast.success("Investment recorded");
       onOpenChange(false);
-      mutate("/api/investments");
-      mutate((key) => typeof key === "string" && (key.startsWith("/api/accounts") || key.startsWith("/api/dashboard")), undefined, { revalidate: true });
-    } catch (e) { toast.error(e instanceof Error ? e.message : "Failed"); }
+      refresh();
+    } catch (e) { showError(e); }
   });
+  const onSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+    if (Date.now() - listClosedAt.current < 400) {
+      event.preventDefault();
+      return;
+    }
+    return save(event);
+  };
 
+  const showsPayoutDay = isBond && ["MONTHLY", "QUARTERLY"].includes(form.watch("interestFreq"));
+  const invalid = fundsError ? { "aria-invalid": true, "aria-describedby": "buy-funds" } : {};
   const investmentAccounts = (accounts ?? []).filter((a) => ["SAVINGS", "CASH", "INVESTMENT"].includes(a.type));
 
   return (
@@ -348,7 +416,7 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           <div className="space-y-1.5">
             <Label>Asset class</Label>
             <Controller control={form.control} name="assetClass" render={({ field }) => (
-              <Select value={field.value} onValueChange={field.onChange}>
+              <Select value={field.value} onValueChange={field.onChange} onOpenChange={onListOpenChange}>
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {ASSET_CLASS_LIST.map((c) => (
@@ -411,7 +479,7 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
               <div className="space-y-1.5">
                 <Label>Frequency</Label>
                 <Controller control={form.control} name="sipFrequency" render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
+                  <Select value={field.value} onValueChange={field.onChange} onOpenChange={onListOpenChange}>
                     <SelectTrigger><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value="WEEKLY">Weekly</SelectItem>
@@ -428,27 +496,31 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           {!isRecurring && !isPF && !isRD && !isFixedIncome && (
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>{isCommodity ? "Weight (grams)" : isFixedIncome ? "Amount" : "Units"}</Label>
-                <Input inputMode="decimal" placeholder={isCommodity ? "10" : isFixedIncome ? "100000" : "10"} {...form.register("units")} />
+                <Label>{isCommodity ? "Weight (grams)" : "Units"}</Label>
+                <Input inputMode="decimal" placeholder="10" {...invalid} {...form.register("units")} />
               </div>
               <div className="space-y-1.5">
-                <Label>{isCommodity ? "Price per gram" : isFixedIncome ? "Enter 1" : assetClass === "MUTUAL_FUND" ? "NAV" : "Price per unit"}</Label>
+                <Label>{isCommodity ? "Price per gram" : assetClass === "MUTUAL_FUND" ? "NAV" : "Price per unit"}</Label>
                 <div className="relative">
                   <Input inputMode="decimal" placeholder="0.00" className="pr-9" {...form.register("pricePerUnit")} />
-                  {!isFixedIncome && (
-                    <button
-                      type="button"
-                      onClick={onFetchPrice}
-                      disabled={fetchingPrice || !form.watch("symbol")}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-30"
-                      aria-label="Fetch current price"
-                    >
-                      <RefreshCw className={cn("h-3.5 w-3.5", fetchingPrice && "animate-spin")} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={onFetchPrice}
+                    disabled={fetchingPrice || !form.watch("symbol")}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground disabled:opacity-30"
+                    aria-label="Fetch current price"
+                  >
+                    <RefreshCw className={cn("h-3.5 w-3.5", fetchingPrice && "animate-spin")} />
+                  </button>
                 </div>
-                {isFixedIncome && <p className="text-[10px] text-muted-foreground">For FDs/Bonds: amount above, enter 1 here.</p>}
               </div>
+              {fundsError ? (
+                <div className="col-span-2"><FieldError id="buy-funds">{fundsError}</FieldError></div>
+              ) : amount > 0 ? (
+                <p className="col-span-2 text-xs text-muted-foreground">
+                  Total <span className="tabular font-medium text-foreground">{formatCurrency(amount)}</span>
+                </p>
+              ) : null}
             </div>
           )}
 
@@ -456,7 +528,8 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           {isRD && (
             <div className="space-y-1.5">
               <Label>Monthly installment</Label>
-              <Input inputMode="decimal" placeholder="10000" {...form.register("units")} />
+              <Input inputMode="decimal" placeholder="10000" {...invalid} {...form.register("units")} />
+              <FieldError id="buy-funds">{fundsError}</FieldError>
             </div>
           )}
 
@@ -464,8 +537,12 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           {!isRecurring && isFixedIncome && (
             <div className="space-y-1.5">
               <Label>Amount</Label>
-              <Input inputMode="decimal" placeholder="100000" {...form.register("units")} />
-              <p className="text-[10px] text-muted-foreground">Principal invested in this bond or fixed deposit.</p>
+              <Input inputMode="decimal" placeholder="100000" {...invalid} {...form.register("units")} />
+              {fundsError ? (
+                <FieldError id="buy-funds">{fundsError}</FieldError>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">Principal invested in this {isBond ? "bond" : "fixed deposit"}.</p>
+              )}
             </div>
           )}
 
@@ -473,8 +550,78 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
           {!isRecurring && isPF && (
             <div className="space-y-1.5">
               <Label>Current PF balance</Label>
-              <Input inputMode="decimal" placeholder="500000" {...form.register("units")} />
-              <p className="text-[10px] text-muted-foreground">Total accumulated PF corpus.</p>
+              <Input inputMode="decimal" placeholder="500000" {...invalid} {...form.register("units")} />
+              {fundsError ? (
+                <FieldError id="buy-funds">{fundsError}</FieldError>
+              ) : (
+                <p className="text-[11px] text-muted-foreground">Total accumulated PF corpus. Already have it? Turn on “Record existing holding”.</p>
+              )}
+            </div>
+          )}
+
+          {/* Fixed income fields: FD/Bond payout, RD maturity-only */}
+          {isFixedIncome && !isRecurring && (
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label>Interest %</Label>
+                <Input inputMode="decimal" placeholder="7.5" {...form.register("interestRate")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Payout</Label>
+                <Controller control={form.control} name="interestFreq" render={({ field }) => (
+                  <Select value={field.value} onValueChange={field.onChange} onOpenChange={onListOpenChange}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="MONTHLY">Monthly</SelectItem>
+                      <SelectItem value="QUARTERLY">Quarterly</SelectItem>
+                      <SelectItem value="HALF_YEARLY">Half-yearly</SelectItem>
+                      <SelectItem value="YEARLY">Yearly</SelectItem>
+                      <SelectItem value="ON_MATURITY">On maturity</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )} />
+              </div>
+              {showsPayoutDay ? (
+                <div className="space-y-1.5">
+                  <Label>Payout day</Label>
+                  <Input type="number" min={1} max={31} placeholder="27" {...form.register("bondPayoutDay")} />
+                </div>
+              ) : null}
+              {isBond ? (
+                <div className="space-y-1.5">
+                  <Label>TDS %</Label>
+                  <Input inputMode="decimal" placeholder="10" {...form.register("bondTdsRate")} />
+                </div>
+              ) : null}
+              <div className={cn("space-y-1.5", (!isBond || showsPayoutDay) && "max-sm:col-span-2")}>
+                <Label>Maturity</Label>
+                <Controller control={form.control} name="maturityDate" render={({ field }) => (
+                  <DatePicker value={field.value} placeholder="Pick a date" invalid={Boolean(maturityError)} onChange={(d) => field.onChange(d.toISOString())} />
+                )} />
+                <FieldError>{maturityError}</FieldError>
+              </div>
+              {maturityValue ? (
+                <p className="col-span-full text-xs text-muted-foreground">
+                  About <span className="tabular font-medium text-foreground">{formatCurrency(maturityValue)}</span> back on{" "}
+                  {format(new Date(maturityDate), "PP")}
+                </p>
+              ) : null}
+            </div>
+          )}
+
+          {isRD && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label>Interest %</Label>
+                <Input inputMode="decimal" placeholder="7.5" {...form.register("interestRate")} />
+              </div>
+              <div className="space-y-1.5">
+                <Label>Maturity</Label>
+                <Controller control={form.control} name="maturityDate" render={({ field }) => (
+                  <DatePicker value={field.value} placeholder="Pick a date" invalid={Boolean(maturityError)} onChange={(d) => field.onChange(d.toISOString())} />
+                )} />
+                <FieldError>{maturityError}</FieldError>
+              </div>
             </div>
           )}
 
@@ -483,24 +630,20 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
             <div className="space-y-1.5">
               <Label>Date</Label>
               <Controller control={form.control} name="occurredAt" render={({ field }) => (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" className="w-full justify-start text-left font-normal">
-                      <CalendarIcon className="mr-2 h-4 w-4" />{format(new Date(field.value), "PP")}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-0"><Calendar mode="single" selected={new Date(field.value)} onSelect={(d) => field.onChange(d ?? new Date())} /></PopoverContent>
-                </Popover>
+                <DatePicker value={field.value} onChange={field.onChange} />
               )} />
             </div>
             <div className="space-y-1.5">
               <Label>From account</Label>
               <Controller control={form.control} name="accountId" render={({ field }) => (
-                <Select value={field.value} onValueChange={field.onChange}>
+                <Select value={field.value} onValueChange={field.onChange} onOpenChange={onListOpenChange}>
                   <SelectTrigger><SelectValue placeholder="Select" /></SelectTrigger>
                   <SelectContent>{investmentAccounts.map((a) => (<SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>))}</SelectContent>
                 </Select>
               )} />
+              {funds.available ? (
+                <p className="tabular truncate text-[11px] text-muted-foreground">Available {funds.available}</p>
+              ) : null}
             </div>
           </div>
 
@@ -514,78 +657,6 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
                 </p>
               </div>
               <Switch checked={skipTransaction} onCheckedChange={setSkipTransaction} />
-            </div>
-          )}
-
-          {/* Fixed income fields: FD/Bond payout, RD maturity-only */}
-          {isFixedIncome && !isRecurring && (
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1.5">
-                <Label>Interest %</Label>
-                <Input inputMode="decimal" placeholder="7.5" {...form.register("interestRate")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Payout</Label>
-                <Controller control={form.control} name="interestFreq" render={({ field }) => (
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="MONTHLY">Monthly</SelectItem>
-                      <SelectItem value="QUARTERLY">Quarterly</SelectItem>
-                      <SelectItem value="HALF_YEARLY">Half-yearly</SelectItem>
-                      <SelectItem value="YEARLY">Yearly</SelectItem>
-                      <SelectItem value="ON_MATURITY">On maturity</SelectItem>
-                    </SelectContent>
-                  </Select>
-                )} />
-              </div>
-              {isBond && ["MONTHLY", "QUARTERLY"].includes(form.watch("interestFreq")) ? (
-                <div className="space-y-1.5">
-                  <Label>Payout day</Label>
-                  <Input type="number" min={1} max={31} placeholder="27" {...form.register("bondPayoutDay")} />
-                </div>
-              ) : null}
-              {isBond ? (
-                <div className="space-y-1.5">
-                  <Label>TDS %</Label>
-                  <Input inputMode="decimal" placeholder="10" {...form.register("bondTdsRate")} />
-                </div>
-              ) : null}
-              <div className="space-y-1.5">
-                <Label>Maturity</Label>
-                <Controller control={form.control} name="maturityDate" render={({ field }) => (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal text-xs", !field.value && "text-muted-foreground")}>
-                        <CalendarIcon className="mr-1 h-3.5 w-3.5" />{field.value ? format(new Date(field.value), "PP") : "Pick"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-auto p-0"><Calendar mode="single" selected={field.value ? new Date(field.value) : undefined} onSelect={(d) => field.onChange(d ? d.toISOString() : "")} /></PopoverContent>
-                  </Popover>
-                )} />
-              </div>
-            </div>
-          )}
-
-          {isRD && (
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>Interest %</Label>
-                <Input inputMode="decimal" placeholder="7.5" {...form.register("interestRate")} />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Maturity</Label>
-                <Controller control={form.control} name="maturityDate" render={({ field }) => (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal text-xs", !field.value && "text-muted-foreground")}>
-                        <CalendarIcon className="mr-1 h-3.5 w-3.5" />{field.value ? format(new Date(field.value), "PP") : "Pick"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-auto p-0"><Calendar mode="single" selected={field.value ? new Date(field.value) : undefined} onSelect={(d) => field.onChange(d ? d.toISOString() : "")} /></PopoverContent>
-                  </Popover>
-                )} />
-              </div>
             </div>
           )}
 

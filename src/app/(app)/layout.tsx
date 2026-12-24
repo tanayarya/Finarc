@@ -17,7 +17,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <div className="min-h-0 flex-1 md:pb-3 md:pr-3">
             <main
               id="main-content"
-              className="app-scroll safe-area-content-top safe-area-content-bottom h-full overflow-y-auto overflow-x-hidden px-4 md:rounded-panel md:bg-background md:px-6 md:pb-8 md:pt-6 md:shadow-card lg:px-8"
+              className="app-scroll relative safe-area-content-top safe-area-content-bottom h-full overflow-y-auto overflow-x-hidden px-4 md:rounded-panel md:bg-background md:px-6 md:pb-8 md:pt-6 md:shadow-card lg:px-8"
             >
               <div className="mx-auto w-full max-w-[1480px]">{children}</div>
             </main>

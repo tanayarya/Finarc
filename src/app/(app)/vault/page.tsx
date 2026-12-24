@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Segmented } from "@/components/kit/segmented";
 import { useConfirm } from "@/components/confirm-provider";
 import { useAccounts, type TransactionRow } from "@/hooks/use-data";
+import { DownloadAllDocuments } from "@/components/vault/download-all";
 import { DocumentDialog } from "@/components/vault/document-dialog";
 import { documentTypeLabel, type VaultDocument, type VaultDocumentReference } from "@/components/vault/types";
 import {
@@ -160,9 +161,16 @@ export default function VaultPage() {
             Receipts, statements, and records secured alongside your financial history.
           </p>
         </div>
-        <Button className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={() => setCreateOpen(true)} aria-label="Add document">
-          <FileUp className="h-4 w-4" /> <span className="max-sm:sr-only">Add document</span>
-        </Button>
+        <div className="flex shrink-0 gap-2">
+          {vault.length > 0 ? (
+            <DownloadAllDocuments className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" aria-label="Download all files">
+              <span className="max-sm:sr-only">Download all</span>
+            </DownloadAllDocuments>
+          ) : null}
+          <Button className="gap-1.5 max-sm:h-10 max-sm:w-10 max-sm:rounded-full max-sm:px-0" onClick={() => setCreateOpen(true)} aria-label="Add document">
+            <FileUp className="h-4 w-4" /> <span className="max-sm:sr-only">Add document</span>
+          </Button>
+        </div>
       </div>
 
       {allLoading ? (

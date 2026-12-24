@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, handleError, fail } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { vaultEncryptionKeyId } from "@/lib/services/document-vault";
+import { canOpenVaultKey } from "@/lib/services/document-vault";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export async function POST(req: NextRequest) {
     if (!body.version || !SUPPORTED_VERSIONS.includes(body.version))
       return fail("Unsupported backup version", 400);
     if (!body.data) return fail("Backup payload missing data", 400);
-    if ((body.data.vaultDocuments?.length ?? 0) > 0 && body.vaultEncryptionKeyId !== vaultEncryptionKeyId()) {
+    if ((body.data.vaultDocuments?.length ?? 0) > 0 && !canOpenVaultKey(body.vaultEncryptionKeyId)) {
       return fail("This vault backup was encrypted with a different document key. Use the same FINARC_DOCUMENT_SECRET before restoring it.", 400);
     }
 

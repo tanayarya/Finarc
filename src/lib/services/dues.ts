@@ -1,6 +1,7 @@
 import { Decimal } from "decimal.js";
 import { prisma } from "@/lib/prisma";
 import { linkDueTransaction } from "@/lib/finance/due-links";
+import { assertAvailableBalance } from "@/lib/services/funds";
 
 /**
  * Money lent to or borrowed from a person. Shared by the Dues API and the
@@ -19,6 +20,10 @@ export interface CreateDueInput {
 }
 
 export async function createDue(input: CreateDueInput) {
+  // Lending takes money out of the account, so it has to be there.
+  if (input.createTransaction && input.type === "RECEIVABLE") {
+    await assertAvailableBalance(input.accountId, input.amount);
+  }
   const due = await prisma.due.create({
     data: {
       type: input.type,
@@ -77,6 +82,8 @@ export async function settleDue(
   const totalAmount = new Decimal(due.amount.toString());
   const newSettled = currentSettled.plus(settleAmount);
   const isFullySettled = newSettled.greaterThanOrEqualTo(totalAmount);
+
+  if (due.type === "PAYABLE") await assertAvailableBalance(due.accountId, settleAmount);
 
   // Create the return transaction (linked to the due: a repayment, not income or spending)
   let transactionId: string;

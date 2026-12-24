@@ -17,6 +17,8 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
+import { DownloadAllDocuments } from "@/components/vault/download-all";
+import { AISettings } from "@/components/settings/ai-settings";
 import { useCurrency } from "@/components/currency-provider";
 import { useConfirm } from "@/components/confirm-provider";
 import { CURRENCIES } from "@/lib/currencies";
@@ -280,7 +282,17 @@ export default function SettingsPage() {
                 <Button variant="outline" onClick={() => fileRef.current?.click()} disabled={importing} className="gap-2"><Upload className="h-4 w-4" />{importing ? "Restoring..." : "Restore backup"}</Button>
               </div>
               <input ref={fileRef} type="file" accept="application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImport(f); }} />
-              <p className="text-xs text-muted-foreground">Backups preserve relationships across accounts, transactions, budgets, recurring rules, and vault documents. Document restores require the same vault encryption secret.</p>
+              <p className="text-xs text-muted-foreground">The JSON backup holds everything, including your vault files, but those stay locked inside it: they open only after restoring into a Finarc with the same vault secret.</p>
+
+              <Separator className="my-4" />
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium">Vault files</p>
+                  <p className="text-xs text-muted-foreground">Save your PDFs and photos as normal files you can open anywhere, in one ZIP.</p>
+                </div>
+                <DownloadAllDocuments className="shrink-0 gap-2">Download files (ZIP)</DownloadAllDocuments>
+              </div>
 
               <Separator className="my-4" />
 
@@ -1238,164 +1250,6 @@ function TimeSelect({ value, onChange }: { value: string; onChange: (value: stri
         </SelectContent>
       </Select>
     </div>
-  );
-}
-
-function AISettings() {
-  const openaiModels = [
-    { value: "gpt-5-mini", label: "GPT-5 mini", description: "Recommended: strong finance reasoning, efficient cost" },
-    { value: "gpt-5-nano", label: "GPT-5 nano", description: "Cheapest: quick summaries and simple transaction parsing" },
-    { value: "gpt-4.1-nano", label: "GPT-4.1 nano", description: "Very low-cost non-reasoning option" },
-    { value: "gpt-4.1-mini", label: "GPT-4.1 mini", description: "Fast, reliable, large context" },
-    { value: "gpt-4o-mini", label: "GPT-4o mini", description: "Very cheap legacy-friendly option" },
-    { value: "gpt-5", label: "GPT-5", description: "Higher quality for deeper analysis" },
-    { value: "gpt-5.2", label: "GPT-5.2", description: "Latest premium option" },
-    { value: "gpt-4.1", label: "GPT-4.1", description: "Strong non-reasoning fallback" },
-  ];
-  const ollamaModels = [
-    { value: "llama3.2", label: "Llama 3.2", description: "Good general local default" },
-    { value: "llama3.1", label: "Llama 3.1", description: "Reliable finance/chat fallback" },
-    { value: "qwen2.5", label: "Qwen 2.5", description: "Strong structured extraction" },
-    { value: "mistral", label: "Mistral", description: "Lightweight local option" },
-    { value: "gemma2", label: "Gemma 2", description: "Efficient local model" },
-    { value: "phi3", label: "Phi-3", description: "Small and fast" },
-  ];
-
-  const { data: config, mutate: mutateConfig } = useSWR<{
-    provider: string;
-    hasOpenAIKey: boolean;
-    ollamaUrl: string;
-    shareDetails: boolean;
-    openaiModel: string;
-    ollamaModel: string;
-  }>("/api/ai/config");
-
-  const [provider, setProvider] = React.useState("openai");
-  const [openaiKey, setOpenaiKey] = React.useState("");
-  const [ollamaUrl, setOllamaUrl] = React.useState("http://localhost:11434");
-  const [openaiModel, setOpenaiModel] = React.useState("gpt-5-mini");
-  const [ollamaModel, setOllamaModel] = React.useState("llama3.2");
-  const [openaiCustomModel, setOpenaiCustomModel] = React.useState(false);
-  const [ollamaCustomModel, setOllamaCustomModel] = React.useState(false);
-  const [shareDetails, setShareDetails] = React.useState(false);
-  const [saving, setSaving] = React.useState(false);
-
-  React.useEffect(() => {
-    if (config) {
-      setProvider(config.provider);
-      setOllamaUrl(config.ollamaUrl);
-      setShareDetails(config.shareDetails);
-      setOpenaiModel(config.openaiModel);
-      setOllamaModel(config.ollamaModel);
-      setOpenaiCustomModel(!openaiModels.some((m) => m.value === config.openaiModel));
-      setOllamaCustomModel(!ollamaModels.some((m) => m.value === config.ollamaModel));
-    }
-  }, [config]);
-
-  const onSave = async () => {
-    setSaving(true);
-    try {
-      const payload: Record<string, unknown> = { provider, ollamaUrl, shareDetails, openaiModel, ollamaModel };
-      if (openaiKey) payload.openaiApiKey = openaiKey;
-      await fetch("/api/ai/config", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-      toast.success("AI settings saved");
-      mutateConfig();
-      setOpenaiKey("");
-    } catch { toast.error("Failed to save"); }
-    finally { setSaving(false); }
-  };
-
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm">AI Assistant Configuration</CardTitle>
-        <CardDescription>Configure the AI provider for the chat assistant.</CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="max-w-sm space-y-1.5">
-          <Label className="text-xs">Provider</Label>
-          <Select value={provider} onValueChange={setProvider}>
-            <SelectTrigger><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="openai">OpenAI</SelectItem>
-              <SelectItem value="ollama">Ollama (Local)</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
-
-        {provider === "openai" && (
-          <>
-            <div className="max-w-sm space-y-1.5">
-              <Label className="text-xs">OpenAI API Key</Label>
-              <Input type="password" placeholder={config?.hasOpenAIKey ? "••••••(configured)" : "sk-..."} value={openaiKey} onChange={(e) => setOpenaiKey(e.target.value)} />
-            </div>
-            <div className="max-w-sm space-y-1.5">
-              <Label className="text-xs">Model</Label>
-              <Select value={openaiCustomModel ? "custom" : openaiModel} onValueChange={(value) => {
-                setOpenaiCustomModel(value === "custom");
-                if (value !== "custom") setOpenaiModel(value);
-              }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {openaiModels.map((model) => (
-                    <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>
-                  ))}
-                  <SelectItem value="custom">Custom model ID</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[10px] text-muted-foreground">
-                Recommended: GPT-5 mini for quality/cost, GPT-5 nano or GPT-4.1 nano for cheapest, GPT-4.1 mini or GPT-4o mini for fast low-cost use.
-              </p>
-              {openaiCustomModel && (
-                <Input value={openaiModel} onChange={(e) => setOpenaiModel(e.target.value)} placeholder="gpt-5-mini" />
-              )}
-            </div>
-          </>
-        )}
-
-        {provider === "ollama" && (
-          <>
-            <div className="max-w-sm space-y-1.5">
-              <Label className="text-xs">Ollama URL</Label>
-              <Input value={ollamaUrl} onChange={(e) => setOllamaUrl(e.target.value)} />
-            </div>
-            <div className="max-w-sm space-y-1.5">
-              <Label className="text-xs">Model</Label>
-              <Select value={ollamaCustomModel ? "custom" : ollamaModel} onValueChange={(value) => {
-                setOllamaCustomModel(value === "custom");
-                if (value !== "custom") setOllamaModel(value);
-              }}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  {ollamaModels.map((model) => (
-                    <SelectItem key={model.value} value={model.value}>{model.label}</SelectItem>
-                  ))}
-                  <SelectItem value="custom">Custom local model</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-[10px] text-muted-foreground">
-                Recommended local picks: Llama 3.2, Qwen 2.5, Mistral, Gemma 2, or any model you have pulled in Ollama.
-              </p>
-              {ollamaCustomModel && (
-                <Input value={ollamaModel} onChange={(e) => setOllamaModel(e.target.value)} placeholder="llama3.2" />
-              )}
-            </div>
-          </>
-        )}
-
-        <Separator />
-
-        <div className="flex items-center justify-between max-w-sm">
-          <div>
-            <p className="text-sm font-medium">Share full transaction details</p>
-            <p className="text-xs text-muted-foreground">Off = AI sees only summaries. On = AI sees individual transactions.</p>
-          </div>
-          <Switch checked={shareDetails} onCheckedChange={setShareDetails} />
-        </div>
-
-        <Button onClick={onSave} disabled={saving}>{saving ? "Saving..." : "Save AI settings"}</Button>
-      </CardContent>
-    </Card>
   );
 }
 

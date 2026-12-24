@@ -3,8 +3,7 @@
 import * as React from "react";
 import { useForm, Controller } from "react-hook-form";
 import { mutate } from "swr";
-import { format } from "date-fns";
-import { CalendarIcon, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -13,9 +12,9 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-error";
+import { fundsErrorMessage, useFundsCheck } from "@/hooks/use-funds-check";
 import { postJson, fetcher } from "@/lib/fetcher";
 import { useCurrency } from "@/components/currency-provider";
 
@@ -27,6 +26,8 @@ interface HoldingItem {
   assetClass: string;
   accountId: string;
   accountName: string;
+  units: number;
+  avgBuyPrice: number;
   currentPrice: number;
 }
 
@@ -47,6 +48,7 @@ export function AddQuantityDialog({
 }) {
   const { formatCurrency } = useCurrency();
   const [fetchingPrice, setFetchingPrice] = React.useState(false);
+  const [serverFundsError, setServerFundsError] = React.useState<string | null>(null);
 
   const form = useForm<FormValues>({
     defaultValues: {
@@ -55,6 +57,13 @@ export function AddQuantityDialog({
       occurredAt: new Date(),
     },
   });
+
+  const units = Number(form.watch("units")) || 0;
+  const price = Number(form.watch("pricePerUnit")) || 0;
+  const cost = units * price;
+  const funds = useFundsCheck(holding?.accountId, cost);
+  const fundsError = funds.error ?? serverFundsError;
+  React.useEffect(() => setServerFundsError(null), [cost, holding?.accountId]);
 
   // Fetch current market price when dialog opens
   React.useEffect(() => {
@@ -92,6 +101,7 @@ export function AddQuantityDialog({
     if (!holding) return;
     if (!values.units || Number(values.units) <= 0) { toast.error("Enter number of units"); return; }
     if (!values.pricePerUnit || Number(values.pricePerUnit) <= 0) { toast.error("Enter buy price"); return; }
+    if (funds.error) { form.setFocus("units"); return; }
 
     try {
       await postJson("/api/investments", {
@@ -108,73 +118,79 @@ export function AddQuantityDialog({
       toast.success(`Added ${values.units} units of ${holding.symbol}`);
       onOpenChange(false);
       mutate("/api/investments");
-      mutate((key) => typeof key === "string" && (key.startsWith("/api/accounts") || key.startsWith("/api/dashboard")), undefined, { revalidate: true });
+      mutate((key) => typeof key === "string" && ["/api/accounts", "/api/dashboard", "/api/transactions"].some((p) => key.startsWith(p)), undefined, { revalidate: true });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add");
+      const message = fundsErrorMessage(e);
+      if (message) setServerFundsError(message);
+      else toast.error(e instanceof Error ? e.message : "Failed to add");
     }
   });
 
   if (!holding) return null;
 
+  const totalUnits = holding.units + units;
+  const newAverage = totalUnits > 0 ? (holding.units * holding.avgBuyPrice + cost) / totalUnits : holding.avgBuyPrice;
+  const ready = units > 0 && price > 0;
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[420px]">
-        <DialogHeader>
-          <DialogTitle>Add quantities — {holding.symbol}</DialogTitle>
+      <DialogContent className="sm:max-w-[440px]">
+        <DialogHeader className="pr-10">
+          <DialogTitle className="leading-snug">Add units</DialogTitle>
           <DialogDescription>
-            {holding.name} · Linked to {holding.accountName}
+            {holding.name} · {holding.symbol}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={onSubmit} className="space-y-4">
-          <div className="rounded-md border bg-muted/30 px-3 py-2 text-sm">
-            <div className="flex items-center justify-between">
-              <span className="text-muted-foreground">Stock</span>
-              <span className="font-medium">{holding.symbol}</span>
-            </div>
-            <div className="flex items-center justify-between mt-1">
-              <span className="text-muted-foreground">Account</span>
-              <span className="font-medium">{holding.accountName}</span>
-            </div>
-            <p className="mt-1.5 text-[10px] text-muted-foreground">
-              New units will be added to this holding. Account cannot be changed to avoid conflicts at time of selling.
-            </p>
+          <div className="space-y-1.5">
+            <Label htmlFor="add-units">Units to add</Label>
+            <Input
+              id="add-units"
+              inputMode="decimal"
+              placeholder="0"
+              className="tabular h-12 text-lg font-semibold"
+              aria-invalid={fundsError ? true : undefined}
+              aria-describedby={fundsError ? "add-funds" : undefined}
+              {...form.register("units")}
+              autoFocus
+            />
+            <FieldError id="add-funds">{fundsError}</FieldError>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>Units to add</Label>
-              <Input inputMode="decimal" placeholder="50" {...form.register("units")} autoFocus />
-            </div>
-            <div className="space-y-1.5">
-              <Label className="flex items-center gap-1.5">
-                Buy price per unit
+              <Label htmlFor="add-price" className="flex h-3.5 items-center gap-1.5">
+                Price per unit
                 {fetchingPrice && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />}
               </Label>
-              <Input inputMode="decimal" placeholder="0.00" {...form.register("pricePerUnit")} />
-              <p className="text-[10px] text-muted-foreground">
-                {fetchingPrice ? "Fetching current price..." : "Pre-filled with market price. Edit if needed."}
-              </p>
+              <Input id="add-price" inputMode="decimal" placeholder="0.00" {...form.register("pricePerUnit")} />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="flex h-3.5 items-center">Purchase date</Label>
+              <Controller control={form.control} name="occurredAt" render={({ field }) => (
+                <DatePicker value={field.value} onChange={field.onChange} />
+              )} />
             </div>
           </div>
 
-          <div className="space-y-1.5">
-            <Label>Purchase date</Label>
-            <Controller control={form.control} name="occurredAt" render={({ field }) => (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className="w-full justify-start text-left font-normal">
-                    <CalendarIcon className="mr-2 h-4 w-4" />{format(new Date(field.value), "PP")}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto p-0">
-                  <Calendar mode="single" selected={new Date(field.value)} onSelect={(d) => field.onChange(d ?? new Date())} />
-                </PopoverContent>
-              </Popover>
-            )} />
-          </div>
+          <dl className="rounded-2xl bg-muted/50 px-4 py-1 text-sm">
+            <SummaryRow label="Total cost" value={ready ? formatCurrency(cost) : "—"} strong />
+            <SummaryRow
+              label={`From ${holding.accountName}`}
+              value={funds.available ? `${funds.available} available` : "—"}
+            />
+            <SummaryRow
+              label="Units after"
+              value={ready ? `${formatUnits(holding.units)} → ${formatUnits(totalUnits)}` : formatUnits(holding.units)}
+            />
+            <SummaryRow
+              label="Average price after"
+              value={ready ? `${formatCurrency(holding.avgBuyPrice)} → ${formatCurrency(newAverage)}` : formatCurrency(holding.avgBuyPrice)}
+            />
+          </dl>
 
           <p className="text-xs text-muted-foreground">
-            Trading charges are applied only when enabled in Settings. The weighted average buy price will be recalculated.
+            The price is filled in from the market; change it to what you paid. Trading charges are added only if they are on in Settings.
           </p>
 
           <DialogFooter className="gap-2">
@@ -187,4 +203,17 @@ export function AddQuantityDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 border-b border-border/60 py-2.5 last:border-0">
+      <dt className="min-w-0 truncate text-muted-foreground">{label}</dt>
+      <dd className={strong ? "tabular shrink-0 text-base font-semibold" : "tabular shrink-0 text-right"}>{value}</dd>
+    </div>
+  );
+}
+
+function formatUnits(value: number) {
+  return value.toLocaleString("en-IN", { maximumFractionDigits: 4 });
 }

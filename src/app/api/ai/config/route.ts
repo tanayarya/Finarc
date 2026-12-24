@@ -1,19 +1,25 @@
 import { NextRequest } from "next/server";
-import { ok, handleError } from "@/lib/api";
-import { prisma } from "@/lib/prisma";
+import { ok, fail, handleError } from "@/lib/api";
+import { isAIProvider } from "@/lib/ai-models";
+import { getAISettings } from "@/lib/services/ai";
+import { setAppSetting } from "@/lib/services/settings";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const provider = (await prisma.appSetting.findUnique({ where: { key: "aiProvider" } }))?.value ?? "openai";
-    const hasKey = Boolean((await prisma.appSetting.findUnique({ where: { key: "openaiApiKey" } }))?.value);
-    const ollamaUrl = (await prisma.appSetting.findUnique({ where: { key: "ollamaUrl" } }))?.value ?? "http://localhost:11434";
-    const shareDetails = (await prisma.appSetting.findUnique({ where: { key: "aiShareDetails" } }))?.value === "true";
-    const openaiModel = (await prisma.appSetting.findUnique({ where: { key: "openaiModel" } }))?.value ?? "gpt-5-mini";
-    const ollamaModel = (await prisma.appSetting.findUnique({ where: { key: "ollamaModel" } }))?.value ?? "llama3.2";
-
-    return ok({ provider, hasOpenAIKey: hasKey, ollamaUrl, shareDetails, openaiModel, ollamaModel });
+    const s = await getAISettings();
+    // Only whether a key exists is sent, never the key.
+    return ok({
+      provider: s.provider,
+      hasOpenAIKey: Boolean(s.openaiKey),
+      hasGeminiKey: Boolean(s.geminiKey),
+      ollamaUrl: s.ollamaUrl,
+      shareDetails: s.shareDetails,
+      openaiModel: s.models.openai,
+      geminiModel: s.models.gemini,
+      ollamaModel: s.models.ollama,
+    });
   } catch (e) {
     return handleError(e);
   }
@@ -22,26 +28,21 @@ export async function GET() {
 export async function PATCH(req: NextRequest) {
   try {
     const body = await req.json();
+    if (body.provider !== undefined && !isAIProvider(body.provider)) return fail("Unknown AI provider", 400);
 
-    if (body.provider !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "aiProvider" }, update: { value: body.provider }, create: { key: "aiProvider", value: body.provider } });
+    const fields: Array<[string, unknown]> = [
+      ["aiProvider", body.provider],
+      ["openaiApiKey", body.openaiApiKey],
+      ["geminiApiKey", body.geminiApiKey],
+      ["ollamaUrl", body.ollamaUrl],
+      ["aiShareDetails", body.shareDetails],
+      ["openaiModel", body.openaiModel],
+      ["geminiModel", body.geminiModel],
+      ["ollamaModel", body.ollamaModel],
+    ];
+    for (const [key, value] of fields) {
+      if (value !== undefined) await setAppSetting(key, String(value));
     }
-    if (body.openaiApiKey !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "openaiApiKey" }, update: { value: body.openaiApiKey }, create: { key: "openaiApiKey", value: body.openaiApiKey } });
-    }
-    if (body.ollamaUrl !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "ollamaUrl" }, update: { value: body.ollamaUrl }, create: { key: "ollamaUrl", value: body.ollamaUrl } });
-    }
-    if (body.shareDetails !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "aiShareDetails" }, update: { value: String(body.shareDetails) }, create: { key: "aiShareDetails", value: String(body.shareDetails) } });
-    }
-    if (body.openaiModel !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "openaiModel" }, update: { value: body.openaiModel }, create: { key: "openaiModel", value: body.openaiModel } });
-    }
-    if (body.ollamaModel !== undefined) {
-      await prisma.appSetting.upsert({ where: { key: "ollamaModel" }, update: { value: body.ollamaModel }, create: { key: "ollamaModel", value: body.ollamaModel } });
-    }
-
     return ok({ updated: true });
   } catch (e) {
     return handleError(e);

@@ -1,7 +1,9 @@
+import { fetchStockPrice } from "@/lib/services/stock-price";
 import { prisma } from "@/lib/prisma";
 import { Decimal } from "decimal.js";
 import { toMoney, ZERO } from "@/lib/money";
 import { calculateCharges, type ChargeRates, DEFAULT_CHARGE_RATES } from "@/lib/finance/trading-charges";
+import { assertAvailableBalance } from "@/lib/services/funds";
 import { financeDayKey, nextOccurrence, startOfFinanceDay } from "@/lib/finance/dates";
 import type { Holding, InvestmentType, TradeAction } from "@prisma/client";
 
@@ -85,6 +87,13 @@ export async function buyInvestment(input: BuyInput) {
   }
 
   const netAmount = round2(amount + charges.total);
+
+  // Check everything before the first write so a refused purchase leaves nothing behind.
+  if (input.type === "FIXED_DEPOSIT" && input.interestFreq === "ON_MATURITY" && !input.maturityDate) {
+    throw new Error("Pick a maturity date");
+  }
+  // Recording a holding you already own (skipTransaction) takes no money, so it always goes through.
+  if (!input.skipTransaction) await assertAvailableBalance(input.accountId, netAmount);
 
   const shouldMergeHolding = isFungibleHoldingInput(input);
 
@@ -633,7 +642,8 @@ async function getPortfolioHistory() {
   let snapshotHistory: PortfolioHistoryPoint[] = [];
   try {
     const snapshots = await prisma.portfolioSnapshot.findMany({
-      orderBy: { snapshotDate: "asc" },
+      // The newest year; the list is put back in date order below.
+      orderBy: { snapshotDate: "desc" },
       take: 366,
     });
     snapshotHistory = snapshots.map((snapshot) => ({
@@ -708,6 +718,7 @@ export async function refreshPrices() {
   // Cache gold/silver prices (one API call for all gold holdings, one for silver)
   let goldPrice: number | null = null;
   let silverPrice: number | null = null;
+  const rates = new Map<string, number | null>();
   const hasGold = holdings.some((h) => h.assetClass === "GOLD");
   const hasSilver = holdings.some((h) => h.assetClass === "SILVER");
   if (hasGold) goldPrice = await fetchGoldPrice();
@@ -717,7 +728,7 @@ export async function refreshPrices() {
     try {
       let price: number | null = null;
       if (h.type === "STOCK") {
-        price = await fetchStockPrice(h.symbol);
+        price = await fetchStockPrice(h.symbol, Number(h.avgBuyPrice), rates);
       } else if (h.type === "MUTUAL_FUND") {
         price = await fetchMFNav(h.symbol);
       } else if (h.type === "COMMODITY") {
@@ -737,17 +748,6 @@ export async function refreshPrices() {
 
   await recordPortfolioSnapshot();
   return results;
-}
-
-async function fetchStockPrice(symbol: string): Promise<number | null> {
-  try {
-    const { default: YahooFinance } = await import("yahoo-finance2");
-    const yahooFinance = new (YahooFinance as any)();
-    const quote = await yahooFinance.quote(symbol);
-    return quote?.regularMarketPrice ?? null;
-  } catch {
-    return null;
-  }
 }
 
 async function fetchMFNav(schemeCode: string): Promise<number | null> {

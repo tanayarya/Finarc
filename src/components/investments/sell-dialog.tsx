@@ -3,8 +3,7 @@
 import * as React from "react";
 import { useForm, Controller } from "react-hook-form";
 import { mutate } from "swr";
-import { format } from "date-fns";
-import { CalendarIcon, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -13,8 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DatePicker } from "@/components/ui/date-picker";
 import { cn } from "@/lib/utils";
 import { postJson } from "@/lib/fetcher";
 import { useCurrency } from "@/components/currency-provider";
@@ -187,17 +185,7 @@ export function SellDialog({
           <div className="space-y-1.5">
             <Label>Date</Label>
             <Controller control={form.control} name="occurredAt" render={({ field }) => (
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal")}>
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {format(new Date(field.value), "PP")}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent align="start" className="w-auto p-0">
-                  <Calendar mode="single" selected={new Date(field.value)} onSelect={(d) => field.onChange(d ?? new Date())} />
-                </PopoverContent>
-              </Popover>
+              <DatePicker value={field.value} onChange={field.onChange} />
             )} />
           </div>
           <div className="space-y-1.5">

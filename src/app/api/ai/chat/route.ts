@@ -2,7 +2,9 @@ import { NextRequest } from "next/server";
 import { ok, fail, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { totalsForRange } from "@/lib/finance/analytics";
+import { computeAllBalances } from "@/lib/finance/balances";
 import { rangeForKind } from "@/lib/finance/dates";
+import { cloudChat, cloudModel, getAISettings, PROVIDER_NAME } from "@/lib/services/ai";
 
 export const dynamic = "force-dynamic";
 
@@ -11,37 +13,36 @@ export async function POST(req: NextRequest) {
     const { message } = await req.json();
     if (!message || typeof message !== "string") return fail("Message required", 400);
 
-    // Get AI config
-    const aiProvider = (await prisma.appSetting.findUnique({ where: { key: "aiProvider" } }))?.value ?? "openai";
-    const openaiKey = (await prisma.appSetting.findUnique({ where: { key: "openaiApiKey" } }))?.value;
-    const ollamaUrl = (await prisma.appSetting.findUnique({ where: { key: "ollamaUrl" } }))?.value ?? "http://localhost:11434";
-    const shareDetails = (await prisma.appSetting.findUnique({ where: { key: "aiShareDetails" } }))?.value === "true";
-    const openaiModel = (await prisma.appSetting.findUnique({ where: { key: "openaiModel" } }))?.value ?? "gpt-5-mini";
-    const ollamaModel = (await prisma.appSetting.findUnique({ where: { key: "ollamaModel" } }))?.value ?? "llama3.2";
-
-    if (aiProvider === "openai" && !openaiKey) return fail("OpenAI API key not configured. Go to Settings → AI.", 400);
+    const settings = await getAISettings();
+    const cloud = settings.provider === "ollama" ? null : cloudModel(settings);
+    if (settings.provider !== "ollama" && !cloud) {
+      return fail(`${PROVIDER_NAME[settings.provider]} API key not configured. Go to Settings → AI.`, 400);
+    }
 
     // Build financial context
-    const context = await buildContext(shareDetails);
+    const context = await buildContext(settings.shareDetails);
 
     const systemPrompt = `You are Finarc AI, a personal finance assistant. Rules:\n- Keep responses SHORT (max 4-5 lines)\n- Use plain text only, no markdown, no **, no #, no bullet points\n- Give direct numbers and facts\n- Don't explain what you can't do, just answer what you can\n- Format amounts clearly with currency\n- Never say "based on the data provided" or similar filler\n- Be direct and precise like a financial dashboard\n\nUser's financial data:\n${context}`;
 
-    let reply: string;
+    const reply = cloud
+      ? await cloudChat(
+          cloud,
+          [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: message },
+          ],
+          { maxTokens: 300, temperature: 0.7 },
+        )
+      : await callOllama(settings.ollamaUrl, settings.models.ollama, systemPrompt, message);
 
-    if (aiProvider === "ollama") {
-      reply = await callOllama(ollamaUrl, ollamaModel, systemPrompt, message);
-    } else {
-      reply = await callOpenAI(openaiKey!, openaiModel, systemPrompt, message);
-    }
-
-    return ok({ reply });
+    return ok({ reply: reply || "No response" });
   } catch (e) {
     return handleError(e);
   }
 }
 
 async function buildContext(shareDetails: boolean): Promise<string> {
-  const accounts = await prisma.account.findMany({ where: { archived: false } });
+  const accounts = await computeAllBalances();
   const budgets = await prisma.budget.findMany({ where: { archived: false }, include: { category: true } });
   const holdings = await prisma.holding.findMany({ where: { archived: false } });
 
@@ -49,8 +50,8 @@ async function buildContext(shareDetails: boolean): Promise<string> {
 
   // Account summaries
   ctx += "ACCOUNTS:\n";
-  for (const a of accounts) {
-    ctx += `- ${a.name} (${a.type}): Opening balance ${a.openingBalance}\n`;
+  for (const { account: a, balance } of accounts) {
+    ctx += `- ${a.name} (${a.type}): ${a.type === "CREDIT" || a.type === "LOAN" ? "Owed" : "Balance"} ${balance.toFixed(2)}\n`;
   }
 
   // Budget summaries
@@ -98,33 +99,6 @@ function aiTransactionTypeLabel(tx: { type: string; trade?: { action: string; ho
     return "INVESTMENT_BUY";
   }
   return tx.type;
-}
-
-async function callOpenAI(apiKey: string, model: string, systemPrompt: string, userMessage: string): Promise<string> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userMessage },
-      ],
-      max_completion_tokens: 300,
-      ...(usesDefaultSampling(model) ? { reasoning_effort: "minimal" } : {}),
-      ...(!usesDefaultSampling(model) ? { temperature: 0.7 } : {}),
-    }),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err?.error?.message ?? "OpenAI API error");
-  }
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "No response";
-}
-
-function usesDefaultSampling(model: string) {
-  return /^gpt-5(?:[.-]|$)/.test(model);
 }
 
 async function callOllama(baseUrl: string, model: string, systemPrompt: string, userMessage: string): Promise<string> {

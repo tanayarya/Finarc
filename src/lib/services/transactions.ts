@@ -3,6 +3,7 @@ import type { Prisma, Transaction, TransactionType } from "@prisma/client";
 import type { z } from "zod";
 import { transactionCreateSchema, transactionUpdateSchema } from "@/lib/validators";
 import { defaultExpenseCategoryId } from "@/lib/finance/default-category";
+import { assertAvailableBalance } from "@/lib/services/funds";
 
 /**
  * Create a transaction with strict business-logic validation.
@@ -20,6 +21,8 @@ import { defaultExpenseCategoryId } from "@/lib/finance/default-category";
  *   • LOAN_PAYMENT requires from = asset, to = LOAN.
  *       - Reduces source balance and reduces loan principal.
  *
+ *   • Money can only leave a savings, cash or investment account that holds it.
+ *
  * The accountId/from/to constraints exist to make balance computation
  * unambiguous and to avoid double-counting.
  */
@@ -28,6 +31,9 @@ export async function createTransaction(
 ): Promise<Transaction> {
   const input = transactionCreateSchema.parse(rawInput);
   await assertTransactionShape(input);
+  if (input.type !== "INCOME") {
+    await assertAvailableBalance(input.type === "EXPENSE" ? input.accountId : input.fromAccountId, input.amount);
+  }
   const data: Prisma.TransactionCreateInput = {
     type: input.type,
     amount: input.amount,
@@ -123,6 +129,17 @@ export async function updateTransaction(
   rawInput: z.infer<typeof transactionUpdateSchema>
 ) {
   const input = transactionUpdateSchema.parse(rawInput);
+  if (input.amount !== undefined) {
+    // Only a bigger amount takes more money out; everything else can always be corrected.
+    const current = await prisma.transaction.findUnique({
+      where: { id },
+      select: { type: true, amount: true, accountId: true, fromAccountId: true },
+    });
+    const extra = current ? Number(input.amount) - Number(current.amount) : 0;
+    if (current && current.type !== "INCOME" && extra > 0) {
+      await assertAvailableBalance(current.type === "EXPENSE" ? current.accountId : current.fromAccountId, extra);
+    }
+  }
   return prisma.transaction.update({
     where: { id },
     data: {
@@ -151,6 +168,9 @@ export async function moveTransactionToAccount(id: string, accountId: string) {
     occurredAt: txn.occurredAt,
     accountId,
   });
+  if (txn.type === "EXPENSE" && txn.accountId !== accountId) {
+    await assertAvailableBalance(accountId, txn.amount.toString());
+  }
   return prisma.transaction.update({ where: { id }, data: { accountId } });
 }
 

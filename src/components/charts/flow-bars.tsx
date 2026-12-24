@@ -87,8 +87,8 @@ export function FlowBars({
   }, [running, width, n, band, runMin, runSpan, plotH]);
 
   const labelEvery = Math.max(1, Math.ceil(46 / Math.max(band, 1)));
-  const showLabel = (i: number) =>
-    i % labelEvery === 0 || (i === n - 1 && (n - 1) % labelEvery >= Math.ceil(labelEvery / 2));
+  // The last period is always named, so any regular label too close to it steps aside.
+  const showLabel = (i: number) => i === n - 1 || (i % labelEvery === 0 && (n - 1 - i) * band >= 46);
   const hasData = data.some((d) => d.income > 0 || d.expense > 0);
 
   const indexFromEvent = (event: React.PointerEvent<SVGRectElement>) => {

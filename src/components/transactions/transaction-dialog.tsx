@@ -38,6 +38,8 @@ import { transactionCreateSchema } from "@/lib/validators";
 import { postJson, patchJson } from "@/lib/fetcher";
 import { evaluateAmountExpression } from "@/lib/amount-expression";
 import { useAccounts, useCategories, type TransactionRow } from "@/hooks/use-data";
+import { useFundsCheck, fundsErrorMessage } from "@/hooks/use-funds-check";
+import { FieldError } from "@/components/ui/field-error";
 import { useCurrency } from "@/components/currency-provider";
 import { markFresh } from "@/lib/fresh-items";
 import { SaveCelebration } from "./save-celebration";
@@ -102,6 +104,17 @@ export function TransactionDialog({
     return { value, expression: resolved !== text };
   }, [rawAmount]);
 
+  // Money can only leave an account that holds it. An edit counts only what it adds.
+  const sourceAccountId =
+    type === "INCOME" ? null : type === "EXPENSE" ? form.watch("accountId") : form.watch("fromAccountId");
+  const funds = useFundsCheck(
+    sourceAccountId,
+    (amountPreview?.value ?? 0) - (editTransaction ? Number(editTransaction.amount) : 0),
+  );
+  const [serverFundsError, setServerFundsError] = React.useState<string | null>(null);
+  React.useEffect(() => setServerFundsError(null), [rawAmount, sourceAccountId]);
+  const amountError = (form.formState.errors.amount?.message as string | undefined) ?? funds.error ?? serverFundsError;
+
   const resolveAmountExpression = React.useCallback(
     (event: React.FocusEvent<HTMLInputElement>) => {
       amountField.onBlur(event);
@@ -149,6 +162,10 @@ export function TransactionDialog({
   };
 
   const onSubmit = form.handleSubmit(async (values) => {
+    if (funds.error) {
+      form.setFocus("amount");
+      return;
+    }
     try {
       if (isEdit && editTransaction) {
         await patchJson(`/api/transactions/${editTransaction.id}`, {
@@ -185,7 +202,9 @@ export function TransactionDialog({
         { revalidate: true }
       );
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save transaction");
+      const message = fundsErrorMessage(e);
+      if (message) setServerFundsError(message);
+      else toast.error(e instanceof Error ? e.message : "Failed to save transaction");
     }
   });
 
@@ -260,13 +279,13 @@ export function TransactionDialog({
                 id="amount"
                 inputMode="decimal"
                 placeholder="0.00"
+                aria-invalid={amountError ? true : undefined}
+                aria-describedby={amountError ? "amount-error" : undefined}
                 {...amountField}
                 onBlur={resolveAmountExpression}
               />
-              {form.formState.errors.amount ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.amount.message as string}
-                </p>
+              {amountError ? (
+                <FieldError id="amount-error">{amountError}</FieldError>
               ) : (
                 <AnimatePresence initial={false}>
                   {amountPreview ? (

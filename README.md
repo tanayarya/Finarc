@@ -98,7 +98,7 @@ npm run dev            # starts at http://localhost:3000
 - decimal.js for money math
 - yahoo-finance2 (stocks) · mfapi.in (mutual funds) · gold-api.com (gold/silver)
 - Telegram Bot API (notifications + transaction input)
-- OpenAI / Ollama (AI assistant)
+- OpenAI / Gemini / Ollama (AI assistant)
 - PWA (installable on mobile)
 - Docker for self-hosting
 
@@ -112,7 +112,7 @@ npm run dev            # starts at http://localhost:3000
 - **Recurring** — Auto-materialize, SIP, EMI, credit card auto-pay (actual balance)
 - **Dues** — Track money lent/borrowed with settlement flow
 - **Reports** — Trends, categories, net worth history, cash flow waterfall, distribution
-- **AI Chat** — OpenAI or Ollama powered financial assistant
+- **AI Chat** — OpenAI, Gemini, or Ollama powered financial assistant
 - **Telegram Bot** — Notifications + natural language transaction recording
 - **Settings** — Currency, theme, PIN, trading charges, backup/restore, CSV export
 
@@ -126,7 +126,18 @@ npm run dev            # starts at http://localhost:3000
 |----------|----------|-------------|
 | `DATABASE_URL` | Yes | PostgreSQL connection string (must start with `postgresql://`) |
 
-All other config (Telegram bot token, OpenAI key, currency, etc.) is managed through the Settings UI inside the app. No additional environment variables needed.
+| `FINARC_DOCUMENT_SECRET` | Recommended | A long random text that locks Vault files. Without it the database URL is used, so changing the database password would make those files unreadable. Keep it unchanged once set. |
+
+All other config (Telegram bot token, OpenAI key, currency, etc.) is managed through the Settings UI inside the app. No other environment variables are needed.
+
+## Try it with sample data
+
+Fills a separate local database with a year of sample accounts, investments, cards and budgets. Your own data is not touched.
+
+```bash
+npm run demo:seed   # once
+npm run demo        # http://localhost:3000, PIN 123456
+```
 
 ## Troubleshooting
 

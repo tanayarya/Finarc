@@ -2,8 +2,10 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hasValidTelegramWebhookSecret } from "@/lib/machine-auth";
 import { totalsForRange } from "@/lib/finance/analytics";
+import { computeAllBalances } from "@/lib/finance/balances";
 import { rangeForKind } from "@/lib/finance/dates";
 import { createTransaction } from "@/lib/services/transactions";
+import { cloudChat, cloudModel, getAISettings } from "@/lib/services/ai";
 import { getAppSettings } from "@/lib/services/settings";
 import { matchByName } from "@/lib/telegram/add-command";
 import { downloadFile, sendMessage } from "@/lib/telegram/api";
@@ -34,7 +36,7 @@ const HELP_TEXT =
   "  /balance  or  /balance HDFC\n" +
   "  /card  or  /card Amex\n" +
   "  /budget · /dues\n\n" +
-  "With an OpenAI key (Settings → AI):\n" +
+  "With an OpenAI or Gemini key (Settings → AI):\n" +
   "  Spent 500 on Amazon from HDFC\n" +
   "  Send a photo of a bill (add \"from HDFC\" as the caption to pick the account)\n" +
   "  /ask How much did I spend this month?";
@@ -172,10 +174,10 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function getOpenAI() {
-  const openaiKey = (await prisma.appSetting.findUnique({ where: { key: "openaiApiKey" } }))?.value;
-  const openaiModel = (await prisma.appSetting.findUnique({ where: { key: "openaiModel" } }))?.value ?? "gpt-5-mini";
-  return { openaiKey, openaiModel };
+async function getAI() {
+  const settings = await getAISettings();
+  // The chosen provider if it has a key, otherwise the OpenAI key as before.
+  return cloudModel(settings) ?? cloudModel({ ...settings, provider: "openai" });
 }
 
 /**
@@ -221,13 +223,13 @@ async function saveParsedTransaction(
 }
 
 async function handleTransaction(botToken: string, chatId: string, text: string) {
-  const { openaiKey, openaiModel } = await getOpenAI();
+  const ai = await getAI();
 
-  if (!openaiKey) {
+  if (!ai) {
     await sendReply(
       botToken,
       chatId,
-      "OpenAI API key not configured, so the bot can't read free text. Set it in Settings → AI, or use /add (e.g. /add 450 food from HDFC). Send /help for all commands.",
+      "No AI key is saved, so the bot can't read free text. Set it in Settings → AI, or use /add (e.g. /add 450 food from HDFC). Send /help for all commands.",
     );
     return;
   }
@@ -269,25 +271,14 @@ Or if it cannot be parsed or is not income/expense:
 User message: "${text}"`;
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify({
-        model: openaiModel,
-        messages: [{ role: "user", content: prompt }],
-        max_completion_tokens: 200,
-        ...(usesDefaultSampling(openaiModel) ? { reasoning_effort: "minimal" } : {}),
-        ...(!usesDefaultSampling(openaiModel) ? { temperature: 0 } : {}),
-      }),
-    });
-
-    if (!res.ok) {
-      await sendReply(botToken, chatId, `Failed to process. OpenAI API error for ${openaiModel}. Check the model in Settings → AI.`);
+    let content: string;
+    try {
+      content = await cloudChat(ai, [{ role: "user", content: prompt }], { maxTokens: 200, temperature: 0 });
+    } catch (e) {
+      console.error("Telegram AI error:", e);
+      await sendReply(botToken, chatId, `Failed to process. The AI model ${ai.model} returned an error. Check it in Settings → AI.`);
       return;
     }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content ?? "";
 
     // Extract JSON from response
     const jsonMatch = content.match(/\{[\s\S]*\}/);
@@ -356,9 +347,9 @@ function receiptFileId(message: {
  * the account ("from HDFC") and the category ("fuel from HDFC").
  */
 async function handleReceipt(botToken: string, chatId: string, fileId: string, caption: string) {
-  const { openaiKey, openaiModel } = await getOpenAI();
-  if (!openaiKey) {
-    await sendReply(botToken, chatId, "Reading bills needs an OpenAI key (Settings → AI). Without one, use /add 450 food from HDFC.");
+  const ai = await getAI();
+  if (!ai) {
+    await sendReply(botToken, chatId, "Reading bills needs an OpenAI or Gemini key (Settings → AI). Without one, use /add 450 food from HDFC.");
     return;
   }
 
@@ -418,12 +409,11 @@ Respond ONLY with JSON:
 If it is not a bill or the total can't be read: {"error":"<short reason>"}`;
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify({
-        model: openaiModel,
-        messages: [
+    let content: string;
+    try {
+      content = await cloudChat(
+        ai,
+        [
           {
             role: "user",
             content: [
@@ -432,16 +422,13 @@ If it is not a bill or the total can't be read: {"error":"<short reason>"}`;
             ],
           },
         ],
-        max_completion_tokens: 300,
-        ...(usesDefaultSampling(openaiModel) ? { reasoning_effort: "minimal" } : {}),
-        ...(!usesDefaultSampling(openaiModel) ? { temperature: 0 } : {}),
-      }),
-    });
-    if (!res.ok) {
-      await sendReply(botToken, chatId, `Couldn't read the photo. The model ${openaiModel} may not accept images; check it in Settings → AI.`);
+        { maxTokens: 300, temperature: 0 },
+      );
+    } catch (e) {
+      console.error("Telegram AI error:", e);
+      await sendReply(botToken, chatId, `Couldn't read the photo. The model ${ai.model} may not accept images; check it in Settings → AI.`);
       return;
     }
-    const content: string = (await res.json()).choices?.[0]?.message?.content ?? "";
     const json = content.match(/\{[\s\S]*\}/);
     const parsed = json ? JSON.parse(json[0]) : null;
     if (!parsed || parsed.error) {
@@ -549,21 +536,21 @@ function addDaysToDateString(dateString: string, days: number): string {
 }
 
 async function handleAIQuery(botToken: string, chatId: string, query: string) {
-  const openaiKey = (await prisma.appSetting.findUnique({ where: { key: "openaiApiKey" } }))?.value;
-  const openaiModel = (await prisma.appSetting.findUnique({ where: { key: "openaiModel" } }))?.value ?? "gpt-5-mini";
+  const ai = await getAI();
   const shareDetails = (await prisma.appSetting.findUnique({ where: { key: "aiShareDetails" } }))?.value === "true";
 
-  if (!openaiKey) {
-    await sendReply(botToken, chatId, "OpenAI API key not configured. Set it in Settings → AI.");
+  if (!ai) {
+    await sendReply(botToken, chatId, "No AI key is saved. Add one in Settings → AI.");
     return;
   }
 
   // Build context (same as the dashboard AI chat)
-  const accounts = await prisma.account.findMany({ where: { archived: false } });
+  const accounts = await computeAllBalances();
   const holdings = await prisma.holding.findMany({ where: { archived: false } });
 
   let context = "ACCOUNTS:\n";
-  for (const a of accounts) context += `- ${a.name} (${a.type}): Opening ${a.openingBalance}\n`;
+  for (const { account: a, balance } of accounts)
+    context += `- ${a.name} (${a.type}): ${a.type === "CREDIT" || a.type === "LOAN" ? "Owed" : "Balance"} ${balance.toFixed(2)}\n`;
 
   context += "\nINVESTMENTS:\n";
   for (const h of holdings) {
@@ -587,25 +574,22 @@ async function handleAIQuery(botToken: string, chatId: string, query: string) {
   }
 
   try {
-    const res = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${openaiKey}` },
-      body: JSON.stringify({
-        model: openaiModel,
-        messages: [
+    let reply: string;
+    try {
+      reply = await cloudChat(
+        ai,
+        [
           { role: "system", content: `You are Finarc AI, a personal finance assistant responding via Telegram. Rules:\n- Keep responses SHORT (max 3-4 lines)\n- Use plain text only, no markdown\n- Give direct numbers and facts\n- Don't explain what you can't do, just answer what you can\n- Format amounts clearly\n- If asked about investments, show: name, buy price, current value if available\n- Never say "based on the data provided" or similar filler\n\nUser's financial data:\n${context}` },
           { role: "user", content: query },
         ],
-        max_completion_tokens: 300,
-        ...(usesDefaultSampling(openaiModel) ? { reasoning_effort: "minimal" } : {}),
-        ...(!usesDefaultSampling(openaiModel) ? { temperature: 0.7 } : {}),
-      }),
-    });
-
-    if (!res.ok) { await sendReply(botToken, chatId, "AI query failed."); return; }
-    const data = await res.json();
-    const reply = data.choices?.[0]?.message?.content ?? "No response";
-    await sendReply(botToken, chatId, reply);
+        { maxTokens: 300, temperature: 0.7 },
+      );
+    } catch (e) {
+      console.error("Telegram AI error:", e);
+      await sendReply(botToken, chatId, "AI query failed.");
+      return;
+    }
+    await sendReply(botToken, chatId, reply || "No response");
   } catch {
     await sendReply(botToken, chatId, "Failed to get AI response.");
   }
@@ -621,8 +605,3 @@ function telegramTransactionTypeLabel(tx: { type: string; trade?: { action: stri
   }
   return tx.type;
 }
-
-function usesDefaultSampling(model: string) {
-  return /^gpt-5(?:[.-]|$)/.test(model);
-}
-

@@ -18,15 +18,15 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DatePicker } from "@/components/ui/date-picker";
+import { FieldError } from "@/components/ui/field-error";
+import { useFundsCheck } from "@/hooks/use-funds-check";
 import { useConfirm } from "@/components/confirm-provider";
 import { useCurrency } from "@/components/currency-provider";
 import { useAccounts } from "@/hooks/use-data";
 import { postJson, delJson, patchJson } from "@/lib/fetcher";
 import { cn } from "@/lib/utils";
 import { Amount } from "@/components/kit/money";
-import { CalendarIcon } from "lucide-react";
 
 interface DueItem {
   id: string;
@@ -254,10 +254,15 @@ function CreateDueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
 
   React.useEffect(() => { if (open) form.reset({ type: "RECEIVABLE", personName: "", amount: "", description: "", dueDate: "", accountId: "", createTransaction: true }); }, [open, form]);
 
+  // Lending takes money out of the account; borrowing puts it in.
+  const lends = form.watch("type") === "RECEIVABLE" && form.watch("createTransaction");
+  const funds = useFundsCheck(lends ? form.watch("accountId") : null, Number(form.watch("amount")));
+
   const onSubmit = form.handleSubmit(async (values) => {
     if (!values.personName) { toast.error("Enter person name"); return; }
     if (!values.amount || Number(values.amount) <= 0) { toast.error("Enter amount"); return; }
     if (!values.accountId) { toast.error("Select account"); return; }
+    if (funds.error) { form.setFocus("amount"); return; }
     try {
       await postJson("/api/dues", { ...values, dueDate: values.dueDate || null });
       toast.success("Due recorded");
@@ -295,7 +300,8 @@ function CreateDueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             </div>
             <div className="space-y-1.5">
               <Label>Amount</Label>
-              <Input inputMode="decimal" placeholder="5000" {...form.register("amount")} />
+              <Input inputMode="decimal" placeholder="5000" aria-invalid={funds.error ? true : undefined} aria-describedby={funds.error ? "due-funds" : undefined} {...form.register("amount")} />
+              <FieldError id="due-funds">{funds.error}</FieldError>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-3">
@@ -311,14 +317,7 @@ function CreateDueDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
             <div className="space-y-1.5">
               <Label>Due date (optional)</Label>
               <Controller control={form.control} name="dueDate" render={({ field }) => (
-                <Popover>
-                  <PopoverTrigger asChild>
-                    <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal text-xs", !field.value && "text-muted-foreground")}>
-                      <CalendarIcon className="mr-1 h-3.5 w-3.5" />{field.value ? format(new Date(field.value), "PP") : "Pick"}
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-auto p-0"><Calendar mode="single" selected={field.value ? new Date(field.value) : undefined} onSelect={(d) => field.onChange(d ? d.toISOString() : "")} /></PopoverContent>
-                </Popover>
+                <DatePicker value={field.value} placeholder="Pick a date" onChange={(d) => field.onChange(d.toISOString())} />
               )} />
             </div>
           </div>
@@ -347,6 +346,8 @@ function SettleDueDialog({ dueId, dues, onClose, onSettle, formatCurrency }: { d
   React.useEffect(() => {
     if (due) setAmount(String(Number(due.amount) - Number(due.amountSettled)));
   }, [due]);
+  // Paying someone back takes money out of the account.
+  const funds = useFundsCheck(due?.type === "PAYABLE" ? due.account.id : null, Number(amount));
 
   if (!due) return null;
   const remaining = Number(due.amount) - Number(due.amountSettled);
@@ -361,12 +362,13 @@ function SettleDueDialog({ dueId, dues, onClose, onSettle, formatCurrency }: { d
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label>Amount to settle</Label>
-            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            <Input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} aria-invalid={funds.error ? true : undefined} aria-describedby={funds.error ? "settle-funds" : undefined} />
+            <FieldError id="settle-funds">{funds.error}</FieldError>
             <p className="text-[10px] text-muted-foreground">Enter full amount for complete settlement, or partial amount.</p>
           </div>
           <DialogFooter className="gap-2">
             <Button variant="ghost" onClick={onClose}>Cancel</Button>
-            <Button onClick={() => onSettle(due.id, amount)}>Confirm settlement</Button>
+            <Button onClick={() => onSettle(due.id, amount)} disabled={Boolean(funds.error)}>Confirm settlement</Button>
           </DialogFooter>
         </div>
       </DialogContent>

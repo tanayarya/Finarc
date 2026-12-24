@@ -224,9 +224,11 @@ export function PortfolioCard({ data, className }: { data: PortfolioData; classN
 
   const days = RANGES.find((r) => r.value === range)?.days;
   const visible = days ? filled.slice(-(days + 1)) : filled;
+  // Over a year the same day appears twice, so the year is needed to tell them apart.
+  const spansYears = visible[0]?.dateKey?.slice(0, 4) !== visible[visible.length - 1]?.dateKey?.slice(0, 4);
   const points: BandPoint[] = visible.map((p) => ({
     key: p.dateKey ?? p.date,
-    label: p.date,
+    label: spansYears && p.dateKey ? `${p.date}, ${p.dateKey.slice(0, 4)}` : p.date,
     value: p.currentValue,
     base: p.invested,
   }));
@@ -888,6 +890,11 @@ export const HOLDING_FILTERS: Array<{ value: HoldingFilter; label: string; test:
   { value: "pf", label: "PF", test: (h) => h.type === "PROVIDENT_FUND" },
 ];
 
+/** Whole shares stay whole; part shares (common for US stocks) keep their decimals. */
+function formatUnits(h: HoldingItem) {
+  return h.type === "STOCK" ? String(Number(h.units.toFixed(4))) : h.units.toFixed(3);
+}
+
 /** Actions a holding offers, with the same rules and labels as before. */
 function actionsFor(h: HoldingItem) {
   const fixed = isFixedIncome(h);
@@ -989,7 +996,7 @@ export function HoldingCard({
           </>
         ) : (
           <>
-            <Fact label="Units" value={h.units.toFixed(h.type === "STOCK" ? 0 : 3)} />
+            <Fact label="Units" value={formatUnits(h)} />
             <Fact label="Avg price" value={<Masked>{money.format(h.avgBuyPrice)}</Masked>} />
             <Fact label="Current" value={<Masked>{money.format(h.currentPrice)}</Masked>} />
           </>
@@ -1137,12 +1144,12 @@ export function HoldingsTable({
   const money = useMoney();
   const fixedTable = mode === "fixedIncome";
   const head = "px-3 py-2.5 text-[11px] font-medium text-muted-foreground";
-  const cell = "tabular px-3 py-3 text-right text-[13px]";
+  const cell = "tabular whitespace-nowrap px-3 py-3 text-right text-[13px]";
 
   return (
     <div className="surface overflow-hidden">
       {/* Wide screens: a full table */}
-      <div className="hidden overflow-x-auto lg:block">
+      <div className="relative hidden overflow-x-auto lg:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-border text-right">
@@ -1196,7 +1203,7 @@ export function HoldingsTable({
                     </>
                   ) : (
                     <>
-                      <td className={cell}>{fixed ? "—" : h.units.toFixed(h.type === "STOCK" ? 0 : 3)}</td>
+                      <td className={cell}>{fixed ? "—" : formatUnits(h)}</td>
                       <td className={cell}>{fixed ? "—" : <Masked>{money.format(h.avgBuyPrice)}</Masked>}</td>
                       <td className={cell}>{fixed ? "—" : <Masked>{money.format(h.currentPrice)}</Masked>}</td>
                     </>

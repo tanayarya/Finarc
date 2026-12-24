@@ -30,23 +30,46 @@ export function encryptVaultFile(data: Buffer) {
 }
 
 export function decryptVaultFile(input: { encryptedData: Uint8Array; encryptionIv: Uint8Array; encryptionTag: Uint8Array }) {
-  const decipher = createDecipheriv(ALGORITHM, vaultKey(), input.encryptionIv);
-  decipher.setAuthTag(Buffer.from(input.encryptionTag));
-  return Buffer.concat([decipher.update(input.encryptedData), decipher.final()]);
+  // Files saved before a dedicated secret was added were locked with one of the
+  // fallbacks. The tag check fails for any wrong key, so trying each is safe.
+  for (const secret of vaultSecrets()) {
+    try {
+      const decipher = createDecipheriv(ALGORITHM, vaultKey(secret), input.encryptionIv);
+      decipher.setAuthTag(Buffer.from(input.encryptionTag));
+      return Buffer.concat([decipher.update(input.encryptedData), decipher.final()]);
+    } catch {
+      // Not this key.
+    }
+  }
+  throw new Error("This file was locked with a different vault key. Set FINARC_DOCUMENT_SECRET to the value used when it was added.");
 }
 
-export function vaultEncryptionKeyId() {
-  return createHash("sha256").update(`finarc:vault:key-id:${vaultSecret()}`).digest("hex").slice(0, 16);
+export function vaultEncryptionKeyId(secret = vaultSecrets()[0]) {
+  return createHash("sha256").update(`finarc:vault:key-id:${secret}`).digest("hex").slice(0, 16);
+}
+
+/** Whether this deployment holds the key a backup's files were locked with. */
+export function canOpenVaultKey(keyId: string | undefined) {
+  return vaultSecrets().some((secret) => vaultEncryptionKeyId(secret) === keyId);
 }
 
 function checksum(data: Buffer) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-function vaultKey() {
-  return createHash("sha256").update(`finarc:vault:v1:${vaultSecret()}`).digest();
+function vaultKey(secret = vaultSecrets()[0]) {
+  return createHash("sha256").update(`finarc:vault:v1:${secret}`).digest();
 }
 
-function vaultSecret() {
-  return process.env.FINARC_DOCUMENT_SECRET || process.env.FINARC_AUTH_SECRET || process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || process.env.DATABASE_URL || process.env.POSTGRES_PRISMA_URL || "finarc-local-development-document-secret";
+/** The first one set locks new files; the rest can still open older ones. */
+function vaultSecrets() {
+  return [
+    process.env.FINARC_DOCUMENT_SECRET,
+    process.env.FINARC_AUTH_SECRET,
+    process.env.AUTH_SECRET,
+    process.env.NEXTAUTH_SECRET,
+    process.env.DATABASE_URL,
+    process.env.POSTGRES_PRISMA_URL,
+    "finarc-local-development-document-secret",
+  ].filter((secret): secret is string => Boolean(secret));
 }

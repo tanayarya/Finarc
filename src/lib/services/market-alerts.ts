@@ -1,5 +1,6 @@
 import { format } from "date-fns";
 import { prisma } from "@/lib/prisma";
+import { cloudChat, cloudModel, getAISettings } from "@/lib/services/ai";
 import { getTelegramConfig, sendTelegram } from "@/lib/services/notifications";
 
 const TIME_ZONE = "Asia/Kolkata";
@@ -184,22 +185,18 @@ async function fetchRssSources(stocks: StockTarget[]): Promise<NewsItem[]> {
 
 async function classifyMaterialNews(stocks: StockTarget[], items: NewsItem[]): Promise<ClassifiedAlert[]> {
   if (items.length === 0) return [];
-  const settings = await getSettingsMap();
-  const provider = settings.get("aiProvider") ?? "openai";
-  const openaiKey = settings.get("openaiApiKey") ?? "";
-  const ollamaUrl = settings.get("ollamaUrl") ?? "http://localhost:11434";
-  const openaiModel = settings.get("openaiModel") ?? "gpt-5-mini";
-  const ollamaModel = settings.get("ollamaModel") ?? "llama3.2";
-  if (provider === "openai" && !openaiKey) return [];
+  const ai = await getAISettings();
+  const cloud = ai.provider === "ollama" ? null : cloudModel(ai);
+  if (ai.provider !== "ollama" && !cloud) return [];
 
   const stockList = stocks.map((s) => `${s.symbol}: ${s.name}, qty ${s.quantity}`).join("\n");
   const articleList = items.map((item, index) => `${index + 1}. ${item.title}\nSource: ${item.source}\nURL: ${item.url}\nSummary: ${(item.description ?? "").slice(0, 180)}`).join("\n\n");
   const system = `You classify Indian stock news for a personal portfolio alert. Return ONLY compact JSON. Alert only for material, stock-specific events that can reasonably affect business value or risk: results surprises, major orders/contracts, regulatory/legal action, credit rating changes, defaults, mergers/acquisitions, management changes, large capex/projects, fraud/investigation, or material guidance. Ignore neutral updates, generic market commentary, share-price movement articles, old/duplicate/weak items, SEO articles, recommendations, and price-target/brokerage chatter. Never recommend buy/sell.`;
   const user = `Portfolio stocks:\n${stockList}\n\nCandidate news:\n${articleList}\n\nReturn JSON: {"alerts":[{"symbol":"HDFCBANK.NS","company":"HDFC Bank","title":"...","source":"...","url":"...","tone":"Positive|Negative|Risk","impact":"High|Medium","reason":"max 18 words"}]}\nMax 5 alerts. Do not return Neutral or Low impact items. If none are genuinely material, return {"alerts":[]}.`;
 
-  const raw = provider === "ollama"
-    ? await callOllama(ollamaUrl, ollamaModel, system, user)
-    : await callOpenAI(openaiKey, openaiModel, system, user);
+  const raw = cloud
+    ? await cloudChat(cloud, [{ role: "system", content: system }, { role: "user", content: user }], { maxTokens: 650, temperature: 0 })
+    : await callOllama(ai.ollamaUrl, ai.models.ollama, system, user);
   const parsed = extractJson(raw);
   const alerts = Array.isArray(parsed?.alerts) ? parsed.alerts : [];
   const stockSymbols = new Set(stocks.map((s) => s.symbol));
@@ -317,22 +314,6 @@ function isMaterialAlert(alert: any) {
     "upgrade",
   ];
   return materialPatterns.some((pattern) => text.includes(pattern));
-}
-
-async function callOpenAI(apiKey: string, model: string, system: string, user: string): Promise<string> {
-  const res = await fetch("https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      max_completion_tokens: 650,
-      ...(usesDefaultSampling(model) ? { reasoning_effort: "minimal" } : { temperature: 0 }),
-    }),
-  });
-  if (!res.ok) throw new Error("OpenAI market alert classification failed");
-  const data = await res.json();
-  return data.choices?.[0]?.message?.content ?? "";
 }
 
 async function callOllama(baseUrl: string, model: string, system: string, user: string): Promise<string> {
@@ -599,8 +580,4 @@ function localDate(date: Date) {
 function localHHMM(date: Date) {
   const parts = new Intl.DateTimeFormat("en-GB", { timeZone: TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).formatToParts(date);
   return `${parts.find((p) => p.type === "hour")?.value ?? "00"}:${parts.find((p) => p.type === "minute")?.value ?? "00"}`;
-}
-
-function usesDefaultSampling(model: string) {
-  return /^gpt-5(?:[.-]|$)/.test(model);
 }

@@ -4,6 +4,8 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "demo": "sh scripts/demo.sh dev",
+    "demo:seed": "sh scripts/demo.sh seed",
     "build": "prisma generate && next build",
     "vercel-build": "prisma generate && if [ \"$VERCEL_ENV\" = production ]; then prisma db push --skip-generate; fi && next build",
     "start": "next start",

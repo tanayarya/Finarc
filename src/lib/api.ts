@@ -17,7 +17,11 @@ export function serializeError(err: unknown): { message: string; status: number;
       details: err.flatten(),
     };
   }
-  if (err instanceof Error) return { status: 400, message: err.message };
+  if (err instanceof Error) {
+    // Errors that carry details (e.g. not enough balance) let forms show them by the field.
+    const details = (err as Error & { details?: unknown }).details;
+    return { status: 400, message: err.message, ...(details === undefined ? {} : { details }) };
+  }
   return { status: 500, message: "Unexpected error" };
 }
 

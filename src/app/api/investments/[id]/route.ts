@@ -3,6 +3,7 @@ import { ok, fail, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 import { Decimal } from "decimal.js";
 import { syncHoldingInterestRule } from "@/lib/services/investments";
+import { assertAvailableBalance } from "@/lib/services/funds";
 
 export const dynamic = "force-dynamic";
 
@@ -185,6 +186,7 @@ export async function PATCH(req: NextRequest, ctx: { params: { id: string } }) {
           const newTxnAmount = new Decimal(txn.amount.toString()).plus(diff);
           if (newTxnAmount.greaterThan(0)) {
             nextTransactionAmount = newTxnAmount;
+            if (diff.greaterThan(0)) await assertAvailableBalance(txn.accountId, diff);
           }
         }
       }

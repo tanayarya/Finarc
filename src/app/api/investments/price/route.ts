@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { ok, fail, handleError } from "@/lib/api";
+import { fetchStockPrice, paidPriceFor } from "@/lib/services/stock-price";
 
 export const dynamic = "force-dynamic";
 
@@ -35,15 +36,8 @@ export async function GET(req: NextRequest) {
         price = data?.price ? Math.round((data.price / 31.1035) * 100) / 100 : null;
       }
     } else {
-      // STOCK / ETF
-      try {
-        const { default: YahooFinance } = await import("yahoo-finance2");
-        const yahooFinance = new (YahooFinance as any)();
-        const quote = await yahooFinance.quote(symbol);
-        price = quote?.regularMarketPrice ?? null;
-      } catch {
-        price = null;
-      }
+      // STOCK / ETF, in the app currency
+      price = await fetchStockPrice(symbol, await paidPriceFor(symbol));
     }
 
     if (price === null) return ok({ price: null, error: "Could not fetch price" });

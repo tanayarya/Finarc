@@ -21,7 +21,7 @@ async function main() {
   const { createRecurringRule } = await import("@/lib/services/recurring");
 
   if ((await prisma.account.count()) > 0) {
-    console.log("Smoke database already has data; drop and re-push it to reseed.");
+    console.log("Test database already has data; drop and re-push it to reseed.");
     return;
   }
 
@@ -46,21 +46,21 @@ async function main() {
 
   const acct = (data: Parameters<typeof prisma.account.create>[0]["data"]) => prisma.account.create({ data });
   const savings = await acct({
-    name: "Smoke Savings",
+    name: "HDFC Savings",
     type: "SAVINGS",
     currency: "INR",
     openingBalance: "150000",
     createdAt: at(2025, 12, 20),
   });
   const cash = await acct({
-    name: "Smoke Cash",
+    name: "Cash Wallet",
     type: "CASH",
     currency: "INR",
     openingBalance: "5000",
     createdAt: at(2025, 12, 20),
   });
   const card = await acct({
-    name: "Smoke Card",
+    name: "HDFC Regalia",
     type: "CREDIT",
     currency: "INR",
     openingBalance: "0",
@@ -70,7 +70,7 @@ async function main() {
     createdAt: at(2025, 12, 20),
   });
   const lite = await acct({
-    name: "Smoke Card Lite",
+    name: "Axis ACE",
     type: "CREDIT",
     currency: "INR",
     openingBalance: "0",
@@ -78,7 +78,7 @@ async function main() {
     createdAt: at(2026, 10, 1),
   });
   const loan = await acct({
-    name: "Smoke Home Loan",
+    name: "SBI Home Loan",
     type: "LOAN",
     currency: "INR",
     openingBalance: "500000",
@@ -231,7 +231,7 @@ async function main() {
   await buyInvestment({
     type: "MUTUAL_FUND",
     symbol: "SMOKEIDX",
-    name: "Smoke Index Fund",
+    name: "Nifty 50 Index Fund",
     units: 100,
     pricePerUnit: 100,
     occurredAt: at(2026, 3, 2),
@@ -242,7 +242,7 @@ async function main() {
     await buyInvestment({
       type: "MUTUAL_FUND",
       symbol: "SMOKEIDX",
-      name: "Smoke Index Fund",
+      name: "Nifty 50 Index Fund",
       units: 50,
       pricePerUnit: 100 + (m - 5) * 2,
       occurredAt: at(2026, m, 7),
@@ -253,7 +253,7 @@ async function main() {
   await buyInvestment({
     type: "STOCK",
     symbol: "SMOKECO",
-    name: "Smoke Co",
+    name: "Infosys",
     units: 10,
     pricePerUnit: 2500,
     occurredAt: at(2026, 7, 21),
@@ -282,7 +282,7 @@ async function main() {
   // Recurring rules, all starting after today so nothing is recorded twice.
   const rule = (input: Parameters<typeof createRecurringRule>[0]) => createRecurringRule(input);
   await rule({
-    name: "Smoke Gym",
+    name: "Gym membership",
     type: "EXPENSE",
     amount: "1500",
     frequency: "MONTHLY",
@@ -292,7 +292,7 @@ async function main() {
     categoryId: C.health,
   });
   await rule({
-    name: "Smoke Streaming",
+    name: "Netflix",
     type: "EXPENSE",
     amount: "649",
     frequency: "MONTHLY",
@@ -302,7 +302,7 @@ async function main() {
     categoryId: C.subs,
   });
   await rule({
-    name: "Smoke Rent",
+    name: "House rent",
     type: "EXPENSE",
     amount: "20000",
     frequency: "MONTHLY",
@@ -312,7 +312,7 @@ async function main() {
     categoryId: C.rent,
   });
   await rule({
-    name: "Smoke Salary",
+    name: "Salary",
     type: "INCOME",
     amount: "85000",
     frequency: "MONTHLY",
@@ -322,7 +322,7 @@ async function main() {
     categoryId: C.salary,
   });
   await rule({
-    name: "Smoke Card autopay",
+    name: "HDFC Regalia autopay",
     type: "CREDIT_PAYMENT",
     frequency: "MONTHLY",
     interval: 1,
