@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useElementSize } from "@/components/kit/hooks";
-import { linePath, monotonePath, round } from "./geometry";
+import { distinctTicks, linePath, monotonePath, round } from "./geometry";
 
 export interface BandPoint {
   key: string;
@@ -123,7 +123,7 @@ export function ValueBand({
       >
         {size.width > 0 ? (
           <>
-            {ticks.map((t) => (
+            {distinctTicks(ticks, formatAxis).map((t) => (
               <span
                 key={t}
                 className="tabular pointer-events-none absolute left-0 -translate-y-full pb-0.5 text-[10px] text-muted-foreground"

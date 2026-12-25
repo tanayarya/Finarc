@@ -28,7 +28,8 @@ export function StackedColumns({
   label,
 }: {
   columns: StackedColumn[];
-  height?: number;
+  /** Pixels, or any CSS length. */
+  height?: number | string;
   /** Draws a dashed line at this value. */
   average?: number;
   averageLabel?: string;
@@ -61,7 +62,7 @@ export function StackedColumns({
             aria-hidden
           >
             {averageLabel ? (
-              <span className="tabular absolute right-0 -translate-y-full pb-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="tabular absolute bottom-0.5 right-0 z-10 rounded-full bg-card/85 px-1.5 py-px text-[10px] font-medium text-muted-foreground">
                 {averageLabel}
               </span>
             ) : null}

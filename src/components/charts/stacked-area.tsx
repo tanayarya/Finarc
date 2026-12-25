@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useElementSize } from "@/components/kit/hooks";
-import { monotonePath, round } from "./geometry";
+import { distinctTicks, monotonePath, round } from "./geometry";
 
 export interface AreaLayer {
   key: string;
@@ -102,7 +102,11 @@ export function StackedArea({
   const totals = points.map((p, i) => ({ x: round(x(i)), y: round(y(p.total)) }));
   const totalLine = totals.length > 1 ? monotonePath(totals) : "";
   const active = activeIndex != null ? totals[activeIndex] : null;
-  const ticks = [hi / 1.08, hi / 1.08 / 2];
+  // Both ends first, then their halves where there is room for another label.
+  const ticks: number[] = [];
+  for (const t of [hiRaw, loRaw, hiRaw / 2, loRaw / 2].sort((a, b) => Math.abs(b) - Math.abs(a))) {
+    if (t !== 0 && ticks.every((other) => Math.abs(y(other) - y(t)) >= 28)) ticks.push(t);
+  }
 
   const indexFromPointer = (clientX: number, rect: DOMRect) => {
     if (n <= 1) return 0;
@@ -148,7 +152,7 @@ export function StackedArea({
       >
         {width > 0 && n > 0 ? (
           <>
-            {ticks.map((t) => (
+            {distinctTicks(ticks, formatAxis).map((t) => (
               <span
                 key={t}
                 className="tabular pointer-events-none absolute left-0 -translate-y-full pb-0.5 text-[10px] text-muted-foreground"

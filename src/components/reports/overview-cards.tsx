@@ -3,7 +3,7 @@
 import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowDownRight, ArrowUpRight, CalendarDays, Gauge, Grid3x3, Scale, X, GitCompareArrows } from "lucide-react";
-import { Amount, Masked, Num, PrivacyToggle, useMoney } from "@/components/kit/money";
+import { Amount, Masked, Num, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { FlowBars } from "@/components/charts/flow-bars";
 import { HalfGauge } from "@/components/charts/half-gauge";
@@ -81,6 +81,7 @@ export function PeriodCard({
   className?: string;
 }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const [hover, setHover] = React.useState<number | null>(null);
   const [pinned, setPinned] = React.useState<number | null>(null);
 
@@ -204,7 +205,7 @@ export function PeriodCard({
             pinnedIndex={pinned}
             onHover={setHover}
             onPin={setPinned}
-            formatTick={money.compact}
+            formatTick={compact}
             describe={(i) => {
               const p = shown[i];
               return `${p.label}: income ${money.format(p.income)}, spending ${money.format(p.expense)}, net ${money.format(p.net)}`;
@@ -469,7 +470,7 @@ export function VersusCard({
   index?: number;
   className?: string;
 }) {
-  const money = useMoney();
+  const compact = useMaskedCompact();
   const rows: DumbbellRow[] = React.useMemo(() => {
     if (!comparison) return [];
     const c = comparison.current;
@@ -479,10 +480,10 @@ export function VersusCard({
       return {
         key,
         label,
-        sublabel: `was ${money.compact(prev)}`,
+        sublabel: `was ${compact(prev)}`,
         previous: prev,
         current: cur,
-        display: money.compact(cur),
+        display: compact(cur),
         change: signedPercent(pct),
         better: delta === 0 ? null : higherIsBetter ? delta > 0 : delta < 0,
       };
@@ -503,7 +504,7 @@ export function VersusCard({
         better: Math.abs(rateDelta) < 0.0005 ? null : rateDelta > 0,
       },
     ];
-  }, [comparison, money]);
+  }, [comparison, compact]);
 
   return (
     <WidgetCard index={index} label="Against last period" className={className}>

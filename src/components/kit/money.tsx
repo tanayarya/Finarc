@@ -67,6 +67,13 @@ export function PrivacyToggle({ className }: { className?: string }) {
   );
 }
 
+/** Short amounts for text a chart draws itself, blanked while amounts are hidden. */
+export function useMaskedCompact() {
+  const { hidden } = usePrivacy();
+  const { compact } = useMoney();
+  return React.useCallback((value: number) => (hidden ? "••" : compact(value)), [hidden, compact]);
+}
+
 /* ── Money formatting bound to the app currency ─────────────────────────── */
 
 export function toNumber(value: unknown): number {

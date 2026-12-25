@@ -3,7 +3,7 @@
 import * as React from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowDownToLine, Footprints, Route, Workflow } from "lucide-react";
-import { Masked, useMoney } from "@/components/kit/money";
+import { Masked, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { useElementSize } from "@/components/kit/hooks";
 import { Sankey, type SankeyLink, type SankeyNode } from "@/components/charts/sankey";
@@ -104,7 +104,7 @@ export function FlowMapCard({
   index?: number;
   className?: string;
 }) {
-  const money = useMoney();
+  const compact = useMaskedCompact();
   const [ref, size] = useElementSize<HTMLDivElement>();
   const [active, setActive] = React.useState<string | null>(null);
   // Narrow cards drop the line-item column; the breakdown card lists those.
@@ -177,7 +177,7 @@ export function FlowMapCard({
             minSlot={detailed ? 30 : 34}
             activeKey={active}
             onActiveChange={setActive}
-            formatValue={money.compact}
+            formatValue={compact}
             delay={0.3 + index * 0.06}
             label={`Money flow for ${cashflow.range.label}`}
           />

@@ -13,7 +13,6 @@ import { Input } from "@/components/ui/input";
 import { StatusButton, type ButtonStatus } from "@/components/ui/status-button";
 import { IconChip, type Tint } from "@/components/kit/widget";
 import { postJson } from "@/lib/fetcher";
-import { cn } from "@/lib/utils";
 
 /** How long the check stays on an approved review before the list refreshes. */
 const SUCCESS_BEAT = 700;
@@ -86,19 +85,8 @@ function AlertShell({
   detail: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const accent: Record<string, string> = {
-    caution: "before:bg-caution-fill",
-    positive: "before:bg-positive-fill",
-    sky: "before:bg-viz-6",
-  };
   return (
-    <div
-      className={cn(
-        "surface relative flex flex-col gap-3 overflow-hidden py-4 pl-5 pr-4 lg:flex-row lg:items-center lg:justify-between",
-        "before:absolute before:inset-y-3 before:left-0 before:w-1 before:rounded-r-full",
-        accent[tint],
-      )}
-    >
+    <div className="surface relative flex flex-col gap-3 overflow-hidden py-4 pl-5 pr-4 lg:flex-row lg:items-center lg:justify-between">
       <div className="flex min-w-0 gap-3">
         <IconChip icon={icon} tint={tint} />
         <div className="min-w-0">

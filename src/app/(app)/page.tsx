@@ -7,6 +7,7 @@ import { HeroCard } from "@/components/dashboard/hero-card";
 import { RunwayCard } from "@/components/dashboard/runway-card";
 import { KpiTiles } from "@/components/dashboard/kpi-tiles";
 import { CashFlowCard } from "@/components/dashboard/cash-flow-card";
+import { BalanceAheadCard } from "@/components/dashboard/balance-ahead-card";
 import { CategoryCard } from "@/components/dashboard/category-card";
 import { BudgetCard } from "@/components/dashboard/budget-card";
 import { UpcomingCard } from "@/components/dashboard/upcoming-card";
@@ -93,6 +94,7 @@ export default function DashboardPage() {
                 className="md:col-span-2 xl:col-span-8"
               />
               <CategoryCard index={7} data={view.categoryBreakdown} className="xl:col-span-4" />
+              <BalanceAheadCard index={8} className="md:col-span-2 xl:col-span-12" />
               <BudgetCard index={8} data={view.budgets} className="xl:col-span-4" />
               <UpcomingCard
                 index={9}

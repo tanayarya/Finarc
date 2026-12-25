@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import type { TransactionRow as TxRow } from "@/hooks/use-data";
 import { labelFor } from "@/components/transactions/transaction-row";
-import { Amount, Masked, PrivacyToggle, useMoney } from "@/components/kit/money";
+import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
 import { RaceLines } from "@/components/charts/race-lines";
@@ -223,6 +223,7 @@ export function useTransactionSummary(
 
 export function FlowRaceCard({ summary, className }: { summary: TransactionSummary; className?: string }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const [active, setActive] = React.useState<number | null>(null);
   const kept = summary.moneyIn - summary.moneyOut;
   const point = active != null ? summary.points[active] : null;
@@ -307,7 +308,7 @@ export function FlowRaceCard({ summary, className }: { summary: TransactionSumma
             height={210}
             activeIndex={active}
             onActiveChange={setActive}
-            formatAxis={(v) => money.compact(v)}
+            formatAxis={compact}
             describe={(p) => `By ${p.label}: in ${money.format(p.a)}, out ${money.format(p.b)}`}
             delay={0.25}
             label={`Running money in and out, ${summary.periodLabel}`}

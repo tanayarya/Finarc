@@ -20,7 +20,7 @@ import type { AccountWithBalance, TransactionRow as TxRow } from "@/hooks/use-da
 import type { AccountPeriodInsights } from "@/components/accounts/account-insights";
 import { RangePicker, type RangeValue } from "@/components/dashboard/range-picker";
 import { TransactionRow } from "@/components/transactions/transaction-row";
-import { Amount, Masked, PrivacyToggle, useMoney } from "@/components/kit/money";
+import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
 import { AreaScrub } from "@/components/charts/area-scrub";
@@ -56,6 +56,7 @@ export function BalanceHero({
   className?: string;
 }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const meta = ACCOUNT_META[account.type];
   const [activeIndex, setActiveIndex] = React.useState<number | null>(null);
   const change = ledger.closing - ledger.opening;
@@ -163,7 +164,7 @@ export function BalanceHero({
             color={liability ? "hsl(var(--viz-2))" : "hsl(var(--brand))"}
             activeIndex={activeIndex}
             onActiveChange={setActiveIndex}
-            formatAxis={(v) => money.compact(v)}
+            formatAxis={compact}
             describe={(p) => `${p.label}: ${money.format(p.value)}`}
             delay={0.25}
             label={`${liability ? "Amount owed" : "Balance"} over ${rangeName(range)}`}

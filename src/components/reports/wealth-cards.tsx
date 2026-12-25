@@ -4,7 +4,7 @@ import * as React from "react";
 import useSWR from "swr";
 import { AnimatePresence, motion } from "motion/react";
 import { Info, Landmark, PieChart, TrendingUp } from "lucide-react";
-import { Amount, Masked, useMoney } from "@/components/kit/money";
+import { Amount, Masked, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
 import { StackedArea, type AreaLayer, type StackedPoint } from "@/components/charts/stacked-area";
@@ -57,6 +57,7 @@ const LAYERS: AreaLayer[] = [
 
 export function NetWorthCard({ index = 0, className }: { index?: number; className?: string }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const [period, setPeriod] = React.useState<HistoryKind>("YEAR");
   const [filter, setFilter] = React.useState("ALL");
   const [active, setActive] = React.useState<number | null>(null);
@@ -122,7 +123,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
 
       {!points ? (
         <div className="shimmer mt-5 h-[300px] rounded-2xl" />
-      ) : points.length === 0 || !point ? (
+      ) : points.length === 0 || !point || (points ?? []).every((p) => !p.assets && !p.investments && !p.liabilities) ? (
         <EmptyState
           bare
           size="compact"
@@ -196,7 +197,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
                 height={260}
                 activeIndex={active}
                 onActiveChange={setActive}
-                formatAxis={money.compact}
+                formatAxis={compact}
                 describe={(p) =>
                   `${p.label}: net worth ${money.format(p.total)}; accounts ${money.format(p.values.assets)}, investments ${money.format(p.values.investments)}, owed ${money.format(p.values.liabilities)}`
                 }
@@ -210,7 +211,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
                 color={filter === "LIABILITIES" ? "hsl(var(--negative-fill))" : "hsl(var(--brand))"}
                 activeIndex={active}
                 onActiveChange={setActive}
-                formatAxis={money.compact}
+                formatAxis={compact}
                 describe={(p) => `${p.label}: ${money.format(p.value)}`}
                 delay={0.3}
                 label={`${filterLabel} ${PERIOD_NAME[period]}`}
@@ -299,6 +300,8 @@ export function BalancesCard({
   const totalNow = view ? view.totals[view.totals.length - 1] : 0;
   const totalStart = view ? view.totals[0] : 0;
   const change = changeOf(totalNow, totalStart);
+  // With only an account or two the list is short, so the trend takes the space.
+  const roomy = view !== null && view !== undefined && view.rows.length <= 2;
 
   return (
     <WidgetCard index={index} label="Cash balances" className={className}>
@@ -307,7 +310,24 @@ export function BalancesCard({
         tint="sky"
         title="Cash balances"
         subtitle={`Savings and cash accounts, ${PERIOD_NAME[period]}`}
-        action={<Segmented options={PERIODS} value={period} onChange={setPeriod} label="Balances period" size="sm" />}
+        action={
+          <Segmented
+            options={PERIODS}
+            value={period}
+            onChange={setPeriod}
+            label="Balances period"
+            size="sm"
+            className="hidden @md:inline-grid"
+          />
+        }
+      />
+      <Segmented
+        options={PERIODS}
+        value={period}
+        onChange={setPeriod}
+        label="Balances period"
+        size="sm"
+        className="mt-4 @md:hidden"
       />
       {!data ? (
         <div className="shimmer mt-5 h-[280px] rounded-2xl" />
@@ -325,7 +345,7 @@ export function BalancesCard({
         <>
           <div className="mt-5 flex items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-xs text-muted-foreground">Total across {view.rows.length} accounts</p>
+              <p className="text-xs text-muted-foreground">Total across {view.rows.length} account{view.rows.length === 1 ? "" : "s"}</p>
               <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1">
                 <Amount
                   value={totalNow}
@@ -336,10 +356,17 @@ export function BalancesCard({
                 <DeltaChip text={signedPercent(change.pct, 1)} better={change.delta === 0 ? null : change.delta > 0} />
               </div>
             </div>
-            <div className="w-24 shrink-0 @md:w-36">
-              <Sparkline data={view.totals} color="hsl(var(--brand))" height={44} delay={0.3} />
-            </div>
+            {roomy ? null : (
+              <div className="w-24 shrink-0 @md:w-36">
+                <Sparkline data={view.totals} color="hsl(var(--brand))" height={44} delay={0.3} />
+              </div>
+            )}
           </div>
+          {roomy ? (
+            <div className="mt-5">
+              <Sparkline data={view.totals} color="hsl(var(--brand))" height={110} delay={0.3} />
+            </div>
+          ) : null}
           <ul className="-mx-2 mt-4 space-y-0.5">
             {view.rows.map((r, i) => (
               <li

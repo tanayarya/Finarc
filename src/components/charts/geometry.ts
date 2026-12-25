@@ -101,3 +101,19 @@ export function ringSegment(cx: number, cy: number, inner: number, outer: number
     "Z",
   ].join(" ");
 }
+
+/**
+ * Axis steps whose label isn't already on the axis: close values such as 1,01,000
+ * and 1,02,000 can shorten to the same text. Hidden amounts have no digits, so
+ * they are left as they are.
+ */
+export function distinctTicks(ticks: number[], format: (value: number) => string): number[] {
+  const seen = new Set<string>();
+  return ticks.filter((t) => {
+    const text = format(t);
+    if (!/\d/.test(text)) return true;
+    if (seen.has(text)) return false;
+    seen.add(text);
+    return true;
+  });
+}

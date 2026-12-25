@@ -353,7 +353,11 @@ export function UtilisationCard({
               <span className="h-2.5 w-2.5 rounded-full border-[1.5px] border-muted-foreground bg-card" aria-hidden />
               Statement date
             </span>
-            <span>Lenders generally look for usage under 30% of the limit.</span>
+            <span>
+              {points.length < 2
+                ? "The line fills in day by day. Lenders generally look for usage under 30%."
+                : "Lenders generally look for usage under 30% of the limit."}
+            </span>
           </p>
         </>
       )}

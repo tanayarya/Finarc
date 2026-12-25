@@ -4,7 +4,7 @@ import * as React from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { BarChart3, X } from "lucide-react";
 import type { DashboardData } from "@/hooks/use-data";
-import { Amount, toNumber, useMoney } from "@/components/kit/money";
+import { Amount, toNumber, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { FlowBars, type FlowSeriesVisibility } from "@/components/charts/flow-bars";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,7 @@ export function CashFlowCard({
   className?: string;
 }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const [hover, setHover] = React.useState<number | null>(null);
   const [pinned, setPinned] = React.useState<number | null>(null);
   const [visible, setVisible] = React.useState<FlowSeriesVisibility>({ income: true, expense: true, trend: true });
@@ -157,7 +158,7 @@ export function CashFlowCard({
           pinnedIndex={pinned}
           onHover={setHover}
           onPin={setPinned}
-          formatTick={money.compact}
+          formatTick={compact}
           describe={(i) => {
             const p = series[i];
             return `${p.date}: income ${money.format(p.income)}, spending ${money.format(p.expense)}, net ${money.format(p.net)}`;

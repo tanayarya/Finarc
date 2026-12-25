@@ -8,24 +8,26 @@ Based on a year of sample data (522 transactions, 22 holdings, ₹1.1 crore port
 
 | # | What | Why | Size |
 |---|------|-----|------|
-| 1 | **Real cash runway** | Today it counts only scheduled payments (rent, EMIs, SIPs, card bills). Groceries, fuel and shopping are left out, so it looks better than it is. Show both: "bills only" and "with usual spending". | S |
-| 2 | **Yearly return (XIRR)** per holding and overall | "+12.87%" doesn't say over how long. XIRR accounts for when each amount went in, so SIPs, FDs and stocks can be compared fairly. | M |
-| 3 | **6 to 12 month cash forecast** | One line of future bank balance with salary, bills, SIPs, FD maturities and card dues, and a warning on the day it gets low. | M |
-| 4 | **US stocks in dollars and rupees** | Split the gain into "share price" and "exchange rate". | M |
-| 5 | **Trading charges in the balance check** | The form checks units x price; charges are checked only on saving. Show the total with charges before saving. | S |
+| 1 | **Yearly return (XIRR)** per holding and overall | "+12.87%" doesn't say over how long. XIRR accounts for when each amount went in, so SIPs, FDs and stocks can be compared fairly. | M |
+| 2 | **Longer cash forecast** | "Balance ahead" on the dashboard covers 3 months. Stretch it to 6 or 12, and count deposits that mature in that time. | S |
+| 3 | **US stocks in dollars and rupees** | Split the gain into "share price" and "exchange rate". | M |
+| 4 | **Trading charges in the balance check** | The form checks units x price; charges are checked only on saving. Show the total with charges before saving. | S |
 
-## 2. Graphs to add
+## 2. Graphs (done)
 
 | Graph | Question it answers | Where |
 |-------|---------------------|-------|
-| Balance forecast line | Will I run short, and when? | Dashboard |
-| Portfolio against Nifty 50 | Am I beating a simple index fund? | Investments |
-| Net worth split: saved / market / loan paid | Why did my net worth change? | Reports, Wealth |
-| Maturity timeline (FD, RD, bonds) | When does money come back, and how much? | Investments |
-| Target mix against actual mix | What should I buy next to stay balanced? | Investments |
-| Loan payoff curve, with "pay ₹5,000 extra" | When am I debt free, and how much interest do I save? | Loan account |
-| Monthly spending by category, 12 months | Which habit is growing? | Reports, Spending |
-| Interest and dividend income by month | What does my money earn? | Investments |
+| Balance ahead: cash as a water level, with everyday spending as a shaded part | Will I run short, and when? | Dashboard |
+| Against the index: a bubble per holding, ahead of or behind the line | Am I beating a simple index fund? | Investments |
+| Target mix: a fader per asset class, dragged to where you want it | Which part has drifted? | Investments |
+| Money coming back: each deposit and bond as an arc landing on its date | When does money come back, and how much? | Investments |
+| Why it changed: net worth split into saved, investments and loans | Why did my net worth change? | Reports, Wealth |
+| Growing habits: one line over the year against your usual range, coloured where it runs above, with every habit ranked beside it | Which habit is growing? | Reports, Spending |
+| Pay it off sooner: a tile per payment left, and a slider for extra | When am I debt free, and how much interest do I save? | Loan account |
+
+The index follows the app currency (Nifty 50 for INR, S&P 500 for USD, FTSE 100 for GBP and so on). Currencies without one don't show that card.
+
+Left out on purpose: interest and dividend income by month. The payouts are few and uneven, so the chart would be mostly empty. The total is one line inside "Why it changed".
 
 ## 3. Missing features
 
@@ -49,7 +51,7 @@ Based on a year of sample data (522 transactions, 22 holdings, ₹1.1 crore port
 
 ## Suggested order
 
-1. **Version 1.2:** real cash runway, match balance, maturity reminders, charges in the check, re-lock Vault files
-2. **Version 1.3:** XIRR, Nifty 50 comparison, cash forecast, maturity timeline, bigger backups
-3. **Version 1.4:** goals, target mix, loan payoff, statement import
+1. **Version 1.2:** match balance, maturity reminders, charges in the check, re-lock Vault files
+2. **Version 1.3:** XIRR, longer cash forecast, bigger backups
+3. **Version 1.4:** goals, statement import
 4. **Version 2.0:** tax view, insurance

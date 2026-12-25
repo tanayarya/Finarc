@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Hourglass, TrendingDown, TrendingUp, WalletCards } from "lucide-react";
 import { useCommitmentForecast } from "@/hooks/use-data";
-import { Amount, Num, toNumber } from "@/components/kit/money";
+import { Amount, Masked, Num, toNumber, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { HalfGauge } from "@/components/charts/half-gauge";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ const FULL_RUNWAY = 12;
 
 export function RunwayCard({ index = 0, className }: { index?: number; className?: string }) {
   const { data, isLoading } = useCommitmentForecast();
+  const money = useMoney();
   const delay = 0.2 + index * 0.06;
 
   if (isLoading || !data) {
@@ -28,7 +29,9 @@ export function RunwayCard({ index = 0, className }: { index?: number; className
 
   const next30Negative = data.next30Days.net.startsWith("-");
   const months = data.runwayMonths;
-  const progress = months === null ? 1 : Math.min(months / FULL_RUNWAY, 1);
+  const known = toNumber(data.monthlyKnownOutflow);
+  const usual = toNumber(data.monthlyUsualSpending);
+  const progress = months === null ? 0 : Math.min(months / FULL_RUNWAY, 1);
   const tone =
     months === null
       ? "hsl(var(--viz-5))"
@@ -44,7 +47,7 @@ export function RunwayCard({ index = 0, className }: { index?: number; className
         icon={<Hourglass />}
         tint="teal"
         title="Cash runway"
-        subtitle="Liquid cash against known commitments"
+        subtitle="How long your cash would last"
       />
 
       {/* The gauge takes up any spare height so the card balances its row. */}
@@ -67,7 +70,7 @@ export function RunwayCard({ index = 0, className }: { index?: number; className
               </span>
             )}
             <span className="mt-1 text-xs text-muted-foreground">
-              {months === null ? "No known scheduled outflow" : "months of runway"}
+              {months === null ? "No regular spending yet" : "months of runway"}
             </span>
           </div>
         </div>
@@ -102,7 +105,20 @@ export function RunwayCard({ index = 0, className }: { index?: number; className
       </div>
       {months !== null ? (
         <p className="mt-3 text-center text-[11px] text-muted-foreground">
-          <Amount value={toNumber(data.monthlyKnownOutflow)} notation="standard" rollIn={false} /> known outflow / month
+          {known > 0 ? (
+            <>
+              Bills <Masked className="tabular font-medium text-foreground">{money.compact(known)}</Masked>
+              {usual > 0 ? " + usual spending " : null}
+            </>
+          ) : (
+            "Usual spending "
+          )}
+          {usual > 0 ? (
+            <>
+              <Masked className="tabular font-medium text-foreground">{money.compact(usual)}</Masked>
+            </>
+          ) : null}{" "}
+          a month
         </p>
       ) : null}
     </WidgetCard>

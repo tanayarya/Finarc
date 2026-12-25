@@ -32,6 +32,9 @@ import {
   type HoldingItem,
   type PortfolioData,
 } from "@/components/investments/investments-overview";
+import { BenchmarkCard, MaturityCard, upcomingMaturities } from "@/components/investments/insight-cards";
+import { TargetMixCard } from "@/components/investments/target-mix-card";
+import type { BenchmarkReport } from "@/lib/services/benchmark";
 
 export default function InvestmentsPage() {
   return (
@@ -44,6 +47,8 @@ export default function InvestmentsPage() {
 function InvestmentsView() {
   const { data, error, isLoading } = useSWR<PortfolioData>("/api/investments");
   const { data: accounts } = useAccounts();
+  // Null for currencies without an index, and when the index can't be reached.
+  const { data: benchmark } = useSWR<BenchmarkReport | null>("/api/investments/benchmark");
   const [buyOpen, setBuyOpen] = React.useState(false);
   const [sellHolding, setSellHolding] = React.useState<HoldingItem | null>(null);
   const [addHolding, setAddHolding] = React.useState<HoldingItem | null>(null);
@@ -95,6 +100,7 @@ function InvestmentsView() {
   const fixedTable = ["bonds", "fd", "rd", "pf"].includes(current.value);
   const portfolioValue = holdings.reduce((s, h) => s + Math.max(0, h.currentValue), 0);
   const hasFixed = holdings.some(isFixedIncome);
+  const hasMaturities = upcomingMaturities(holdings).length > 0;
   const empty = !isLoading && !error && holdings.length === 0;
 
   return (
@@ -167,7 +173,22 @@ function InvestmentsView() {
             ) : (
               <ContributionsCard holdings={holdings} className="xl:col-span-6" />
             )}
-            {hasFixed ? <ContributionsCard holdings={holdings} className="xl:col-span-12" /> : null}
+            {/* Which of these show depends on what is held, so each row fills itself. */}
+            {fillRows([
+              benchmark ? (c) => <BenchmarkCard key="index" report={benchmark} index={4} className={c} /> : null,
+              (c) => <TargetMixCard key="mix" holdings={holdings} index={5} className={c} />,
+              hasFixed
+                ? (c) => (
+                    <ContributionsCard
+                      key="added"
+                      holdings={holdings}
+                      chartHeight="var(--added-height)"
+                      className={cn(c, "[--added-height:160px]", hasMaturities && "xl:[--added-height:270px]")}
+                    />
+                  )
+                : null,
+              hasMaturities ? (c) => <MaturityCard key="maturity" holdings={holdings} index={6} className={c} /> : null,
+            ])}
           </div>
 
           <section className="space-y-3" aria-labelledby="holdings-title">
@@ -275,5 +296,13 @@ function InvestmentsView() {
         holding={sipHolding}
       />
     </div>
+  );
+}
+
+/** Lays cards out two to a row (7 + 5); one left over takes the whole row. */
+function fillRows(cards: Array<((className: string) => React.ReactNode) | null>) {
+  const shown = cards.filter((card): card is NonNullable<typeof card> => card !== null);
+  return shown.map((card, i) =>
+    card(i === shown.length - 1 && i % 2 === 0 ? "xl:col-span-12" : i % 2 === 0 ? "xl:col-span-7" : "xl:col-span-5"),
   );
 }

@@ -14,6 +14,7 @@ import {
   startOfMonth,
   startOfWeek,
   startOfYear,
+  subMonths,
 } from "date-fns";
 import { ZERO } from "@/lib/money";
 import { isAsset } from "@/lib/finance/balances";
@@ -23,6 +24,13 @@ import { currentHoldingValue } from "@/lib/services/investments";
 
 export type HistoryKind = "WEEK" | "MONTH" | "YEAR";
 
+/** Month-end cut-offs for the last 12 months: a year ago up to today. */
+export function rollingYear(now = new Date()) {
+  const points = eachMonthOfInterval({ start: startOfMonth(subMonths(now, 12)), end: startOfMonth(now) });
+  const today = endOfDay(now);
+  return { points, cutoffs: points.map((point) => (endOfMonth(point) < today ? endOfMonth(point) : today)) };
+}
+
 const INVESTMENT_FILTERS = ["STOCKS", "MF", "BONDS", "FD", "PF", "GOLD"];
 
 /** How a point's investment value was arrived at. */
@@ -31,8 +39,13 @@ export type InvestmentSource = "live" | "snapshot" | "estimate";
 /* ── Net worth ────────────────────────────────────────────────────────────── */
 
 export async function buildNetWorthHistory(kind: string, filter: string, now = new Date()) {
+  // "ROLLING" is the last 12 months; the other kinds follow the calendar.
+  const rolling = kind === "ROLLING" ? rollingYear(now) : null;
+  const monthly = kind === "YEAR" || rolling !== null;
   let points: Date[];
-  if (kind === "WEEK") {
+  if (rolling) {
+    points = rolling.points;
+  } else if (kind === "WEEK") {
     const from = startOfWeek(now, { weekStartsOn: 1 });
     points = eachDayOfInterval({ start: from, end: endOfWeek(now, { weekStartsOn: 1 }) });
   } else if (kind === "MONTH") {
@@ -41,7 +54,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
     const from = startOfYear(now);
     points = eachMonthOfInterval({ start: from, end: addYears(from, 1) });
   }
-  const cutoffs = points.map((point) => (kind === "YEAR" ? endOfMonth(point) : endOfDay(point)));
+  const cutoffs = rolling?.cutoffs ?? points.map((point) => (monthly ? endOfMonth(point) : endOfDay(point)));
 
   const wantsInvestments = filter === "ALL" || filter === "INVESTMENTS" || INVESTMENT_FILTERS.includes(filter);
   const wholePortfolio = filter === "ALL" || filter === "INVESTMENTS";
@@ -112,7 +125,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
         // then add any buys or sells made between that snapshot and this point.
         if (wholePortfolio) {
           const dayKey = financeDayKey(asOf);
-          const windowStart = financeDayKey(kind === "YEAR" ? startOfMonth(point) : addDays(asOf, -7));
+          const windowStart = financeDayKey(monthly ? startOfMonth(point) : addDays(asOf, -7));
           const snap = anchorSnapshot(snapshots, dayKey, windowStart);
           if (snap) {
             const snapEnd = new Date(`${snapshotKey(snap.snapshotDate)}T23:59:59.999+05:30`);
@@ -133,7 +146,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
     else value = assetsNum + investmentValue - liabNum;
 
     return {
-      date: format(point, kind === "YEAR" ? "MMM yy" : "MMM d"),
+      date: format(point, monthly ? "MMM yy" : "MMM d"),
       dateRaw: point.toISOString(),
       assets: assetsNum,
       liabilities: liabNum,

@@ -50,6 +50,8 @@ export function AreaScrub({
     min = 0;
     max = 1;
   }
+  // A line resting on zero has no scale worth labelling.
+  const resting = n === 0 || (max === 0 && min === 0);
   if (max === min) {
     max += Math.abs(max) * 0.05 || 1;
     min -= Math.abs(min) * 0.05 || 1;
@@ -108,10 +110,10 @@ export function AreaScrub({
       >
         {/* Axis bounds, top and bottom. */}
         <span className="pointer-events-none absolute left-0 top-0 text-[10px] text-muted-foreground tabular">
-          {formatAxis(max)}
+          {resting ? null : formatAxis(max)}
         </span>
         <span className="pointer-events-none absolute bottom-1 left-0 text-[10px] text-muted-foreground tabular">
-          {formatAxis(min)}
+          {resting || (/\d/.test(formatAxis(min)) && formatAxis(min) === formatAxis(max)) ? null : formatAxis(min)}
         </span>
 
         {size.width > 0 && n > 0 ? (

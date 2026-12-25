@@ -33,7 +33,9 @@ import {
 } from "@/components/accounts/account-detail";
 import { useAccountLedger } from "@/components/accounts/use-account-ledger";
 import { StatementsCard, UtilisationCard } from "@/components/accounts/card-cycles";
+import { cn } from "@/lib/utils";
 import { LoanPaymentsCard, LoanPayoffCard } from "@/components/accounts/loan-cards";
+import { LoanPlanCard } from "@/components/accounts/loan-plan-card";
 import { ACCOUNT_META } from "@/components/accounts/account-meta";
 import { IconChip } from "@/components/kit/widget";
 import { PrivacyProvider } from "@/components/kit/money";
@@ -43,7 +45,7 @@ import { delJson, patchJson } from "@/lib/fetcher";
 import type { TransactionRow as TxRow, AccountWithBalance } from "@/hooks/use-data";
 
 interface DetailsResponse {
-  account: AccountWithBalance & { createdAt: string; openingBalance: string; loanEndDate?: string | null };
+  account: AccountWithBalance & { createdAt: string; openingBalance: string; loanEndDate?: string | null; loanStartDate?: string | null; loanPrincipal?: string | null };
   balance: string;
   recentTransactions: TxRow[];
   insights: AccountPeriodInsights | null;
@@ -245,7 +247,13 @@ export default function AccountDetailPage() {
         <PeriodTiles account={a} balance={balance} insights={data.insights} ledger={ledger} />
         {/* Two independent columns: each card keeps its own height, so a card
             growing (more statements, "Show more") never stretches its neighbour. */}
-        <div className="grid grid-cols-1 items-start gap-4 md:gap-5 xl:grid-cols-12">
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4 md:gap-5 xl:grid-cols-12",
+            // A loan has one card on each side; those two do line up.
+            a.type === "LOAN" ? "items-stretch" : "items-start",
+          )}
+        >
           <div className="flex min-w-0 flex-col gap-4 md:gap-5 xl:col-span-7">
             {a.type === "CREDIT" ? (
               <>
@@ -254,7 +262,7 @@ export default function AccountDetailPage() {
                 <ActivityHeatmapCard account={a} ledger={ledger} />
               </>
             ) : a.type === "LOAN" ? (
-              <LoanPaymentsCard account={a} />
+              <LoanPaymentsCard account={a} className="flex-1" />
             ) : (
               <>
                 <MovementCard account={a} ledger={ledger} />
@@ -269,7 +277,7 @@ export default function AccountDetailPage() {
                 <CategoriesCard ledger={ledger} insights={data.insights} />
               </>
             ) : a.type === "LOAN" ? (
-              <LoanPayoffCard account={a} balance={balance} />
+              <LoanPayoffCard account={a} balance={balance} className="flex-1" />
             ) : (
               <>
                 <CategoriesCard ledger={ledger} insights={data.insights} />
@@ -278,6 +286,8 @@ export default function AccountDetailPage() {
             )}
           </div>
         </div>
+
+        {a.type === "LOAN" ? <LoanPlanCard account={a} balance={balance} index={8} /> : null}
 
         <RecentActivityCard transactions={data.recentTransactions} wide />
 

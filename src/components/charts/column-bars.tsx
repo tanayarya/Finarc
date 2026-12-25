@@ -117,7 +117,15 @@ export function ColumnBars({
                 : "text-muted-foreground",
             )}
           >
-            {item.label}
+            {items.length > 9 && /^[A-Z][a-z]{2}$/.test(item.label) ? (
+              // A full year of month names doesn't fit on a phone.
+              <>
+                <span className="@md:hidden">{item.label[0]}</span>
+                <span className="hidden @md:inline">{item.label}</span>
+              </>
+            ) : (
+              item.label
+            )}
           </span>
         ))}
       </div>

@@ -132,6 +132,7 @@ export function VaultSummaryCard({ documents, className }: { documents: VaultDoc
           </div>
         ))}
       </dl>
+      <TypeShelf documents={documents} />
       {/* Narrow cards show the safeguards as chips; wide ones add a line each. */}
       <ul className="mt-auto flex flex-wrap gap-2 pt-6 @lg:grid @lg:grid-cols-3">
         {SAFEGUARDS.map(({ Icon, title, detail }) => (
@@ -148,6 +149,61 @@ export function VaultSummaryCard({ documents, className }: { documents: VaultDoc
         ))}
       </ul>
     </WidgetCard>
+  );
+}
+
+/**
+ * One folder per kind of document. Kinds in use come first; the rest show as empty
+ * outlines on wide cards. The folders take up any spare height in the row.
+ */
+function TypeShelf({ documents }: { documents: VaultDocument[] }) {
+  const counts = new Map<VaultDocumentType, number>();
+  for (const d of documents) counts.set(d.type, (counts.get(d.type) ?? 0) + 1);
+  const types = (Object.keys(TYPE_STYLE) as VaultDocumentType[]).sort(
+    (a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0),
+  );
+
+  return (
+    <ul
+      aria-label="Documents by type"
+      className="mt-6 grid flex-1 auto-rows-fr grid-cols-2 gap-2 @lg:grid-cols-3 @2xl:grid-cols-5"
+    >
+      {types.map((type) => {
+        const { Icon, tint } = TYPE_STYLE[type];
+        const count = counts.get(type) ?? 0;
+        const colors = TINTS[tint];
+        return (
+          <li
+            key={type}
+            className={cn(
+              "relative min-h-[76px] flex-col justify-between overflow-hidden rounded-2xl p-3",
+              count > 0 ? "flex" : "hidden border border-dashed border-border @2xl:flex",
+            )}
+          >
+            {count > 0 ? (
+              <span aria-hidden className="absolute inset-0 opacity-[0.1]" style={{ background: colors.fill }} />
+            ) : null}
+            <span className="relative flex items-center justify-between gap-2">
+              <Icon
+                aria-hidden
+                className={cn("h-[18px] w-[18px]", count === 0 && "text-muted-foreground/60")}
+                style={count > 0 ? { color: colors.text } : undefined}
+              />
+              {count > 0 ? <span className="tabular text-lg font-semibold leading-none">{count}</span> : null}
+            </span>
+            <span
+              className={cn(
+                "relative truncate text-xs leading-tight",
+                count > 0 ? "font-medium" : "text-muted-foreground",
+              )}
+            >
+              {documentTypeLabel(type)}
+              {count === 0 ? <span className="sr-only">: none yet</span> : null}
+            </span>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 

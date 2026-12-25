@@ -66,7 +66,8 @@ export function HalfGauge({
         strokeWidth={stroke}
         strokeLinecap="round"
         initial={{ pathLength: reduce ? value : 0 }}
-        animate={{ pathLength: Math.max(Math.min(1, value), 0.001) }}
+        // At nothing the rounded ends would still leave dots, so the arc is hidden.
+        animate={{ pathLength: Math.max(Math.min(1, value), 0.001), opacity: value > 0.001 ? 1 : 0 }}
         transition={{ type: "spring", stiffness: 60, damping: 16, delay }}
       />
     </svg>

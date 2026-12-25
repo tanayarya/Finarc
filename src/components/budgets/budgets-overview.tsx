@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { format } from "date-fns";
 import { AnimatePresence, motion } from "motion/react";
 import { Gauge, Pencil, Radar as RadarIcon, Tag, Trash2 } from "lucide-react";
-import { Amount, Masked, PrivacyToggle, toNumber, useMoney, usePrivacy } from "@/components/kit/money";
+import { Amount, Masked, PrivacyToggle, toNumber, useMaskedCompact, useMoney, usePrivacy } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
 import { PaceChart } from "@/components/charts/pace-chart";
@@ -194,6 +194,7 @@ function useBudgetPace(budgets: Budget[], period: Period | null) {
 
 export function PaceCard({ budgets, className }: { budgets: Budget[]; className?: string }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const counts = PERIODS.map((p) => ({ period: p, count: budgets.filter((b) => b.period === p).length })).filter(
     (p) => p.count > 0,
   );
@@ -333,7 +334,7 @@ export function PaceCard({ budgets, className }: { budgets: Budget[]; className?
             height={200}
             activeIndex={active}
             onActiveChange={setActive}
-            formatAxis={money.compact}
+            formatAxis={compact}
             delay={0.25}
             label={`${PERIOD_LABEL[period]} spending against a ${money.compact(limit)} plan`}
             describe={(i) =>

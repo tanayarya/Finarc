@@ -189,6 +189,7 @@ export interface CommitmentForecast {
     projectedBalance: string;
   };
   monthlyKnownOutflow: string;
+  monthlyUsualSpending: string;
   runwayMonths: number | null;
 }
 

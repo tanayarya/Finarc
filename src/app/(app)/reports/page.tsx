@@ -30,6 +30,8 @@ import {
   OutgoingsCard,
   cashflowModel,
 } from "@/components/reports/cashflow-cards";
+import { DriversCard } from "@/components/reports/drivers-card";
+import { HabitsCard } from "@/components/reports/habits-card";
 import { BalancesCard, DistributionCard, NetWorthCard } from "@/components/reports/wealth-cards";
 
 export default function ReportsPage() {
@@ -132,7 +134,8 @@ function ReportsView() {
                 <CategoryShiftCard data={data} comparison={comparison} index={1} />
                 <AccountActivityCard data={data} index={2} />
               </div>
-              <BudgetScoreCard data={data} index={3} />
+              <HabitsCard index={3} />
+              <BudgetScoreCard data={data} index={4} />
             </>
           )}
         </TabsContent>
@@ -148,9 +151,10 @@ function ReportsView() {
 
         <TabsContent value="wealth" className="mt-5 space-y-5">
           <NetWorthCard index={0} />
+          <DriversCard index={1} />
           <div className="grid gap-5 lg:grid-cols-2">
-            <BalancesCard initialKind={range.kind} index={1} />
-            <DistributionCard index={2} />
+            <BalancesCard initialKind={range.kind} index={2} />
+            <DistributionCard index={3} />
           </div>
         </TabsContent>
       </Tabs>

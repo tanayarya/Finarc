@@ -21,7 +21,7 @@ import {
   Wallet,
   type LucideIcon,
 } from "lucide-react";
-import { Amount, Masked, PrivacyToggle, useMoney, usePrivacy } from "@/components/kit/money";
+import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney, usePrivacy } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { useElementSize } from "@/components/kit/hooks";
 import { Segmented } from "@/components/kit/segmented";
@@ -31,6 +31,7 @@ import { DivergingBars } from "@/components/charts/diverging-bars";
 import { StackedColumns } from "@/components/charts/stacked-columns";
 import { Meter } from "@/components/charts/meter";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -216,6 +217,7 @@ type RangeValue = (typeof RANGES)[number]["value"] | "ALL";
 
 export function PortfolioCard({ data, className }: { data: PortfolioData; className?: string }) {
   const money = useMoney();
+  const compact = useMaskedCompact();
   const filled = React.useMemo(() => fillPortfolioHistoryGaps(data.history ?? []), [data.history]);
   const ranges = RANGES.filter((r) => filled.length > r.days + 1);
   const [range, setRange] = React.useState<RangeValue>("ALL");
@@ -264,7 +266,7 @@ export function PortfolioCard({ data, className }: { data: PortfolioData; classN
               <Masked className={cn("tabular font-medium", positive ? "text-positive" : "text-negative")}>
                 {signed(money.format(Math.abs(data.totalPnl)), data.totalPnl)}
               </Masked>{" "}
-              all time · {data.holdings.length} holdings
+              all time · {data.holdings.length} holding{data.holdings.length === 1 ? "" : "s"}
             </span>
           </p>
         </div>
@@ -323,7 +325,7 @@ export function PortfolioCard({ data, className }: { data: PortfolioData; classN
               </span>
             </>
           ) : (
-            <span>The chart fills in as each day is recorded.</span>
+            <span>{points.length < 2 ? null : "The chart fills in as each day is recorded."}</span>
           )}
         </div>
         {ranges.length > 0 ? (
@@ -346,25 +348,40 @@ export function PortfolioCard({ data, className }: { data: PortfolioData; classN
       {/* Grows to fill the card when it sits beside a taller one. */}
       <div ref={chartBox} className="relative mt-3 min-h-[242px] flex-1">
         <div className="absolute inset-0">
-          <ValueBand
-            points={points}
-            height={Math.max(220, chartSize.height - 22)}
-            activeIndex={active}
-            onActiveChange={setActive}
-            formatAxis={money.compact}
-            delay={0.25}
-            label="Portfolio value against amount invested"
-            describe={(p) =>
-              `${p.label}: value ${money.compact(p.value)}, invested ${money.compact(p.base)}, ${
-                p.value >= p.base ? "gain" : "loss"
-              } ${money.compact(Math.abs(p.value - p.base))}`
-            }
-          />
+          {points.length < 2 ? (
+            <EmptyState
+              bare
+              size="compact"
+              art="chart"
+              icon={<TrendingUp />}
+              title="Day one is in"
+              description="Each day adds a point, so the line starts from the second one."
+              className="h-full"
+            />
+          ) : (
+            <ValueBand
+              points={points}
+              height={Math.max(220, chartSize.height - 22)}
+              activeIndex={active}
+              onActiveChange={setActive}
+              formatAxis={compact}
+              delay={0.25}
+              label="Portfolio value against amount invested"
+              describe={(p) =>
+                `${p.label}: value ${money.compact(p.value)}, invested ${money.compact(p.base)}, ${
+                  p.value >= p.base ? "gain" : "loss"
+                } ${money.compact(Math.abs(p.value - p.base))}`
+              }
+            />
+          )}
         </div>
       </div>
 
       <div
-        className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-4 text-[11px] text-muted-foreground"
+        className={cn(
+          "mt-auto flex flex-wrap items-center gap-x-4 gap-y-1.5 pt-4 text-[11px] text-muted-foreground",
+          points.length < 2 && "hidden",
+        )}
         aria-hidden
       >
         <Swatch line color="hsl(var(--brand))" label="Value" />
@@ -519,7 +536,7 @@ export function AllocationCard({
                 <Masked className="tabular mt-0.5 block text-base font-semibold leading-tight">
                   {money.compact(total)}
                 </Masked>
-                <p className="text-[11px] text-muted-foreground">{groups.length} groups</p>
+                <p className="text-[11px] text-muted-foreground">{groups.length} group{groups.length === 1 ? "" : "s"}</p>
               </div>
             )
           }
@@ -560,13 +577,18 @@ export function AllocationCard({
 
 /* ── Performance: who is up and who is down ────────────────────────────── */
 
+/** Deposits and bonds shown before "Show all". */
+const FIXED_ROWS = 5;
+
 export function PerformanceCard({ holdings, className }: { holdings: HoldingItem[]; className?: string }) {
   const money = useMoney();
   const { hidden } = usePrivacy();
   const [metric, setMetric] = React.useState<"percent" | "amount">("percent");
   const metricOf = (h: HoldingItem) => (metric === "percent" ? h.pnlPercent : h.pnl);
   const sorted = [...holdings].sort((a, b) => metricOf(b) - metricOf(a));
-  const limit = 5;
+  // Few deposits make a short neighbour, so this list shortens with it.
+  const deposits = Math.min(FIXED_ROWS, holdings.filter(isFixedIncome).length);
+  const limit = deposits === 0 || deposits >= 4 ? 5 : deposits >= 2 ? 4 : 3;
   const split = sorted.length > limit * 2;
   const shown = split ? [...sorted.slice(0, limit), ...sorted.slice(-limit)] : sorted;
   const domain = {
@@ -608,10 +630,12 @@ export function PerformanceCard({ holdings, className }: { holdings: HoldingItem
         action={<div className="hidden @md:block">{measure}</div>}
       />
       <div className="mt-4 @md:hidden">{measure}</div>
-      <div className="mt-4">
+      {/* Rows share any spare height, so the card always ends level with its neighbour. */}
+      <div className="mt-4 flex flex-1 flex-col">
         {split ? (
           <>
             <DivergingBars
+              className="flex flex-1 flex-col justify-between"
               items={sorted.slice(0, limit).map(toItem)}
               delay={0.2}
               domain={domain}
@@ -623,6 +647,7 @@ export function PerformanceCard({ holdings, className }: { holdings: HoldingItem
               <span className="h-px flex-1 border-t border-dashed border-border" />
             </div>
             <DivergingBars
+              className="flex flex-1 flex-col justify-between"
               items={sorted.slice(-limit).map(toItem)}
               delay={0.35}
               domain={domain}
@@ -655,6 +680,8 @@ export function FixedIncomeCard({ holdings, className }: { holdings: HoldingItem
     return am - bm;
   });
   const next = rows.find((h) => h.maturityDate && new Date(h.maturityDate).getTime() >= now);
+  const [all, setAll] = React.useState(false);
+  const visible = all ? rows : rows.slice(0, FIXED_ROWS);
 
   return (
     <WidgetCard index={3} label="Fixed income" className={className}>
@@ -694,7 +721,7 @@ export function FixedIncomeCard({ holdings, className }: { holdings: HoldingItem
       </dl>
 
       <ul className="mt-5 space-y-3">
-        {rows.map((h, i) => {
+        {visible.map((h, i) => {
           const start = new Date(h.purchaseDate).getTime();
           const end = h.maturityDate ? new Date(h.maturityDate).getTime() : null;
           const matured = end != null && end < now;
@@ -739,13 +766,33 @@ export function FixedIncomeCard({ holdings, className }: { holdings: HoldingItem
           );
         })}
       </ul>
+      {rows.length > FIXED_ROWS ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-3 w-full rounded-full text-xs text-muted-foreground"
+          aria-expanded={all}
+          onClick={() => setAll((v) => !v)}
+        >
+          {all ? "Show less" : `Show all ${rows.length}`}
+        </Button>
+      ) : null}
     </WidgetCard>
   );
 }
 
 /* ── Contributions: money put in each month ────────────────────────────── */
 
-export function ContributionsCard({ holdings, className }: { holdings: HoldingItem[]; className?: string }) {
+export function ContributionsCard({
+  holdings,
+  chartHeight = 160,
+  className,
+}: {
+  holdings: HoldingItem[];
+  /** Taller when the card sits beside a tall one. */
+  chartHeight?: number | string;
+  className?: string;
+}) {
   const money = useMoney();
   const { hidden } = usePrivacy();
   const [active, setActive] = React.useState<string | null>(null);
@@ -846,7 +893,7 @@ export function ContributionsCard({ holdings, className }: { holdings: HoldingIt
 
       <div className="mt-3">
         <StackedColumns
-          height={160}
+          height={chartHeight}
           average={average}
           averageLabel={hidden ? "Avg" : `Avg ${money.compact(average)}`}
           activeKey={active}

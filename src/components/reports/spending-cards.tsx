@@ -1,21 +1,20 @@
 "use client";
 
 import * as React from "react";
+import useSWR from "swr";
 import { motion, useReducedMotion } from "motion/react";
 import { ArrowLeftRight, LayoutGrid, ListOrdered, Target, TrendingUpDown } from "lucide-react";
-import { Masked, useMoney } from "@/components/kit/money";
+import { Masked, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { Treemap, type TreemapItem } from "@/components/charts/treemap";
 import { Dumbbell, type DumbbellRow } from "@/components/charts/dumbbell";
-import { StackBar } from "@/components/charts/stack-bar";
-import { BulletBar } from "@/components/charts/bullet-bar";
+import { FillColumns } from "@/components/charts/fill-columns";
 import { vizColor } from "@/components/charts/palette";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ACCOUNT_META, type AccountType } from "@/components/accounts/account-meta";
-import { BUDGET_STATUS } from "@/components/budgets/budgets-overview";
+import { BUDGET_STATUS, periodClock } from "@/components/budgets/budgets-overview";
 import { cn } from "@/lib/utils";
 import { num, percent, type BudgetStatus, type ComparisonData, type ReportData } from "./report-data";
-import { Fact } from "./overview-cards";
 
 /* ── What the money went on ──────────────────────────────────────────────── */
 
@@ -163,7 +162,7 @@ export function CategoryShiftCard({
   index?: number;
   className?: string;
 }) {
-  const money = useMoney();
+  const compact = useMaskedCompact();
 
   const rows: DumbbellRow[] = React.useMemo(() => {
     if (!comparison) return [];
@@ -175,14 +174,14 @@ export function CategoryShiftCard({
         const cur = now.get(name) ?? 0;
         const prev = before.get(name) ?? 0;
         const delta = cur - prev;
-        const text = money.compact(Math.abs(delta));
+        const text = compact(Math.abs(delta));
         return {
           key: name,
           label: name,
-          sublabel: prev === 0 ? "new this period" : cur === 0 ? "nothing this period" : `was ${money.compact(prev)}`,
+          sublabel: prev === 0 ? "new this period" : cur === 0 ? "nothing this period" : `was ${compact(prev)}`,
           previous: prev,
           current: cur,
-          display: money.compact(cur),
+          display: compact(cur),
           change: delta === 0 ? "no change" : `${delta > 0 ? "+" : "−"}${text}`,
           better: delta === 0 ? null : delta < 0,
           weight: Math.max(cur, prev),
@@ -191,7 +190,7 @@ export function CategoryShiftCard({
       .sort((a, b) => b.weight - a.weight)
       .slice(0, 8)
       .map(({ weight: _weight, ...row }) => row);
-  }, [comparison, money]);
+  }, [comparison, compact]);
 
   const up = rows.filter((r) => r.better === false).length;
   const down = rows.filter((r) => r.better === true).length;
@@ -332,6 +331,17 @@ export function AccountActivityCard({
 
 const STATUS_ORDER: Record<BudgetStatus, number> = { OVER_BUDGET: 0, NEAR_LIMIT: 1, HEALTHY: 2 };
 
+const PERIOD_WORD: Record<string, string> = { WEEKLY: "week", MONTHLY: "month", YEARLY: "year" };
+
+/** One plain sentence on whether the spending is ahead of the calendar. */
+function paceLine(usage: number, gone: number | undefined, period: string) {
+  const word = PERIOD_WORD[period] ?? "period";
+  if (gone === undefined) return `${percent(usage)} of this ${word}'s budget used.`;
+  if (usage >= 1) return `Used up with ${percent(Math.max(0, 1 - gone))} of the ${word} still to go.`;
+  if (usage > gone + 0.05) return `Going faster than the ${word}, which is ${percent(gone)} over.`;
+  return `On pace: the ${word} is ${percent(gone)} over.`;
+}
+
 export function BudgetScoreCard({
   data,
   index = 0,
@@ -342,18 +352,20 @@ export function BudgetScoreCard({
   className?: string;
 }) {
   const money = useMoney();
-  const [active, setActive] = React.useState<string | null>(null);
+  const [picked, setPicked] = React.useState<string | null>(null);
+  // Only for the sentence on pace; the card reads fine without it.
+  const { data: periods } = useSWR<Array<{ id: string; periodStart: string; periodEnd: string }>>("/api/budgets");
+  const timeGone = React.useMemo(
+    () => new Map((periods ?? []).map((p) => [p.id, periodClock(p.periodStart, p.periodEnd).fraction])),
+    [periods],
+  );
   const sorted = React.useMemo(
     () => [...data.budgets].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || b.usage - a.usage),
     [data.budgets],
   );
-  const count = (s: BudgetStatus) => data.budgets.filter((b) => b.status === s).length;
-  // Budgets run on different periods, so their amounts aren't summed; usage is comparable.
-  const mostUsed = data.budgets.reduce<ReportData["budgets"][number] | null>(
-    (m, b) => (b.usage > (m?.usage ?? 0) ? b : m),
-    null,
-  );
-  const statuses: BudgetStatus[] = ["HEALTHY", "NEAR_LIMIT", "OVER_BUDGET"];
+  const onTrack = data.budgets.filter((b) => b.status === "HEALTHY").length;
+  // Opens on the one that needs a look first.
+  const focus = sorted.find((b) => b.id === picked) ?? sorted[0];
 
   return (
     <WidgetCard index={index} label="Budget scorecard" className={className}>
@@ -361,9 +373,20 @@ export function BudgetScoreCard({
         icon={<Target />}
         tint="lime"
         title="Budget scorecard"
-        subtitle="Over-limit budgets first, then those close to it"
+        subtitle="Full means used up"
+        action={
+          focus ? (
+            <p className="text-right">
+              <span className="block text-[22px] font-semibold leading-6 tracking-[-0.03em] @xl:text-[26px] @xl:leading-7">
+                {onTrack}
+                <span className="text-muted-foreground"> of {data.budgets.length}</span>
+              </span>
+              <span className="block text-xs text-muted-foreground">on track</span>
+            </p>
+          ) : undefined
+        }
       />
-      {data.budgets.length === 0 ? (
+      {!focus ? (
         <EmptyState
           bare
           size="compact"
@@ -374,94 +397,50 @@ export function BudgetScoreCard({
           className="mt-4"
         />
       ) : (
-        <>
-          <div className="mt-5 grid gap-5 @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] @3xl:items-end">
-            <dl className="grid grid-cols-3 gap-3">
-              <Fact label="Budgets" value={data.budgets.length} />
-              <Fact label="Over the limit" value={count("OVER_BUDGET")} />
-              <Fact label="Most used" value={mostUsed ? `${percent(mostUsed.usage)} · ${mostUsed.category}` : "—"} />
-            </dl>
-            <div>
-              <StackBar
-                items={statuses.map((s) => ({
-                  key: s,
-                  label: BUDGET_STATUS[s].label,
-                  value: count(s),
-                  color: BUDGET_STATUS[s].color,
-                }))}
-                activeKey={active}
-                onActiveChange={setActive}
-                height={10}
-                delay={0.3 + index * 0.06}
-                label="Budgets by status"
+        <div className="mt-5 grid gap-6 @3xl:grid-cols-[230px_minmax(0,1fr)] @3xl:items-end @3xl:gap-10">
+          <div className="min-w-0 @3xl:pb-6" aria-live="polite">
+            <p className="flex items-center gap-2 text-[13px] font-medium">
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ background: BUDGET_STATUS[focus.status].color }}
+                aria-hidden
               />
-              <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
-                {statuses.map((s) => (
-                  <li key={s} className="flex items-center gap-1.5">
-                    <span className="h-2 w-2 rounded-full" style={{ background: BUDGET_STATUS[s].color }} aria-hidden />
-                    {BUDGET_STATUS[s].label}
-                    <span className="tabular font-semibold text-foreground">{count(s)}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
+              <span className="truncate">{focus.category}</span>
+            </p>
+            <p
+              className={cn(
+                "mt-1.5 text-[34px] font-semibold leading-none tracking-[-0.03em]",
+                focus.status === "OVER_BUDGET" && "text-negative",
+              )}
+            >
+              <Masked className="tabular">{money.compact(Math.abs(num(focus.remaining)))}</Masked>
+              <span className="ml-1.5 text-[15px] font-medium tracking-normal text-muted-foreground">
+                {num(focus.remaining) >= 0 ? "left" : "over"}
+              </span>
+            </p>
+            <p className="mt-2.5 text-xs text-muted-foreground">
+              <Masked className="tabular">{money.compact(num(focus.spent))}</Masked> spent of{" "}
+              <Masked className="tabular">{money.compact(num(focus.allocated))}</Masked> ({percent(focus.usage)})
+            </p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground @3xl:min-h-[40px]">
+              {paceLine(focus.usage, timeGone.get(focus.id), focus.period)}
+            </p>
           </div>
-
-          <ul className="-mx-2 mt-5 grid gap-x-4 gap-y-1 @2xl:grid-cols-2 @5xl:grid-cols-3">
-            {sorted.map((b, i) => {
-              const remaining = num(b.remaining);
-              const dim = active != null && active !== b.status;
-              return (
-                <li
-                  key={b.id}
-                  className={cn(
-                    "rounded-xl px-2 py-2.5 transition-[background-color,opacity] hover:bg-muted/60",
-                    dim && "opacity-40",
-                  )}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-[13px] font-medium leading-tight">{b.category}</p>
-                      <p className="text-[11px] leading-tight text-muted-foreground">
-                        {b.period.charAt(0) + b.period.slice(1).toLowerCase()} ·{" "}
-                        <Masked className="tabular">
-                          {money.compact(num(b.spent))} of {money.compact(num(b.allocated))}
-                        </Masked>
-                      </p>
-                    </div>
-                    <div className="shrink-0 text-right">
-                      <p
-                        className={cn(
-                          "tabular text-[13px] font-semibold leading-tight",
-                          b.status === "OVER_BUDGET" && "text-negative",
-                        )}
-                      >
-                        {percent(b.usage)}
-                      </p>
-                      <Masked
-                        className={cn(
-                          "tabular text-[11px] leading-tight",
-                          remaining >= 0 ? "text-muted-foreground" : "text-negative",
-                        )}
-                      >
-                        {remaining >= 0
-                          ? `${money.compact(remaining)} left`
-                          : `${money.compact(Math.abs(remaining))} over`}
-                      </Masked>
-                    </div>
-                  </div>
-                  <BulletBar
-                    className="mt-2"
-                    value={b.usage}
-                    color={BUDGET_STATUS[b.status].color}
-                    delay={0.3 + Math.min(i, 12) * 0.04}
-                    label={`${b.category}: ${percent(b.usage)} of ${money.format(num(b.allocated))} used`}
-                  />
-                </li>
-              );
-            })}
-          </ul>
-        </>
+          <FillColumns
+            label="Budgets by how much is used"
+            delay={0.25}
+            selected={focus.id}
+            onSelect={setPicked}
+            items={sorted.map((b) => ({
+              key: b.id,
+              label: b.category,
+              value: b.usage,
+              color: BUDGET_STATUS[b.status].color,
+              strong: b.status !== "HEALTHY",
+              description: `${b.category}: ${percent(b.usage)} used, ${BUDGET_STATUS[b.status].label.toLowerCase()}`,
+            }))}
+          />
+        </div>
       )}
     </WidgetCard>
   );

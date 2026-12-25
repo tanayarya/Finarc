@@ -111,7 +111,7 @@ npm run dev            # starts at http://localhost:3000
 - **Budgets** — Weekly/Monthly/Yearly with status indicators
 - **Recurring** — Auto-materialize, SIP, EMI, credit card auto-pay (actual balance)
 - **Dues** — Track money lent/borrowed with settlement flow
-- **Reports** — Trends, categories, net worth history, cash flow waterfall, distribution
+- **Reports** — Trends, categories, growing habits, net worth history and what moved it, cash flow waterfall, distribution
 - **AI Chat** — OpenAI, Gemini, or Ollama powered financial assistant
 - **Telegram Bot** — Notifications + natural language transaction recording
 - **Settings** — Currency, theme, PIN, trading charges, backup/restore, CSV export

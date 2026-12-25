@@ -5,7 +5,7 @@ import useSWR from "swr";
 import { addMonths, differenceInCalendarMonths, format, startOfMonth, subDays, subMonths } from "date-fns";
 import { CalendarClock, ChartNoAxesColumn } from "lucide-react";
 import type { TransactionRow } from "@/hooks/use-data";
-import { Amount, Masked, useMoney } from "@/components/kit/money";
+import { Masked, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { ColumnBars } from "@/components/charts/column-bars";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -21,10 +21,11 @@ const MONTHS = 12;
 
 interface LoanAccount {
   id: string;
+  loanStartDate?: string | null;
   loanEndDate?: string | null;
 }
 
-function useLoanPayments(accountId: string) {
+export function useLoanPayments(accountId: string) {
   const from = React.useMemo(() => startOfMonth(subMonths(new Date(), MONTHS - 1)), []);
   const query = new URLSearchParams({ accountId, from: from.toISOString(), take: "500" }).toString();
   const { data, isLoading } = useSWR<{ items: TransactionRow[]; total: number }>(`/api/transactions?${query}`);
@@ -172,51 +173,67 @@ export function LoanPayoffCard({
         />
       ) : (
         <>
-          <div className="mt-5">
-            <p className="text-xs text-muted-foreground">{payoff ? "Debt-free around" : "Debt-free date"}</p>
-            <p className="mt-0.5 text-[28px] font-semibold leading-tight tracking-[-0.03em]">
-              {payoff ? format(payoff, "MMM yyyy") : "Not enough payments yet"}
-            </p>
-            <p className="mt-1 text-xs text-muted-foreground">
-              {payoff ? (
-                <>
-                  {monthsLeft} month{monthsLeft === 1 ? "" : "s"} at about{" "}
-                  <Masked className="tabular font-medium text-foreground">{money.format(pace)}</Masked> a month
-                </>
-              ) : (
-                "Record a few monthly payments to see when this loan clears."
-              )}
-            </p>
-            {behindBy != null ? (
-              <span
+          <div className="mt-5 grid gap-x-8 gap-y-5 @md:grid-cols-2 @md:items-start">
+            <div className="min-w-0">
+              <p className="text-xs text-muted-foreground">{payoff ? "Debt-free around" : "Debt-free date"}</p>
+              <p
                 className={cn(
-                  "mt-3 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold",
-                  behindBy <= 0 ? "bg-positive-fill/15 text-positive" : "bg-caution-fill/15 text-caution",
+                  "mt-0.5 font-semibold leading-tight",
+                  payoff ? "text-[28px] tracking-[-0.03em]" : "text-lg tracking-tight",
                 )}
               >
-                {behindBy <= 0
-                  ? behindBy < 0
-                    ? `${-behindBy} month${behindBy === -1 ? "" : "s"} ahead of plan`
-                    : "On plan"
-                  : `${behindBy} month${behindBy === 1 ? "" : "s"} behind plan`}
-              </span>
+                {payoff ? format(payoff, "MMM yyyy") : "Not enough payments yet"}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {payoff
+                  ? `${monthsLeft} month${monthsLeft === 1 ? "" : "s"} to go`
+                  : "Record a few monthly payments to see when this loan clears."}
+              </p>
+              {behindBy != null ? (
+                <span
+                  className={cn(
+                    "mt-3 inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold",
+                    behindBy <= 0 ? "bg-positive-fill/15 text-positive" : "bg-caution-fill/15 text-caution",
+                  )}
+                >
+                  {behindBy <= 0
+                    ? behindBy < 0
+                      ? `${-behindBy} month${behindBy === -1 ? "" : "s"} ahead of plan`
+                      : "On plan"
+                    : `${behindBy} month${behindBy === 1 ? "" : "s"} behind plan`}
+                </span>
+              ) : null}
+            </div>
+            {pace > 0 ? (
+              <dl className="min-w-0 space-y-3">
+                <PaceBar label="You pay each month" value={pace} most={Math.max(pace, needed ?? 0)} color="hsl(var(--viz-6))" />
+                {needed ? (
+                  <PaceBar
+                    label="Needed to finish on plan"
+                    value={needed}
+                    most={Math.max(pace, needed)}
+                    color="hsl(var(--muted-foreground) / 0.7)"
+                    tone={needed > pace * 1.005 ? "text-caution" : undefined}
+                  />
+                ) : null}
+              </dl>
             ) : null}
           </div>
-          <div className="mt-5">
-            <div className="flex justify-between text-[11px] text-muted-foreground">
-              <span>Left to pay</span>
-              <Amount value={balance} className="text-[11px] font-semibold text-foreground" rollIn={false} />
-            </div>
-          </div>
-          <dl className="mt-auto grid grid-cols-2 gap-3 pt-5">
-            <Fact label="Recent pace" value={pace > 0 ? <Masked>{money.compact(pace)} / mo</Masked> : "—"} />
-            <Fact label="Planned end" value={planned ? format(planned, "MMM yyyy") : "Not set"} />
-            <Fact
-              label="Needed for plan"
-              value={needed ? <Masked>{money.compact(needed)} / mo</Masked> : "—"}
-              tone={needed && pace > 0 && needed > pace * 1.005 ? "text-caution" : undefined}
+          {payoff ? (
+            <PayoffTrack
+              className="mt-6"
+              start={account.loanStartDate ? new Date(account.loanStartDate) : (first ?? today)}
+              today={today}
+              payoff={payoff}
+              planned={planned}
             />
-            <Fact label="Payments counted" value={String(recent.length)} />
+          ) : null}
+          <dl className="mt-auto grid grid-cols-2 gap-3 pt-5">
+            <Fact label="Left to pay" value={<Masked>{money.format(balance)}</Masked>} />
+            <Fact
+              label="Recent payments used"
+              value={String(recent.length)}
+            />
           </dl>
           <p className="mt-4 text-[11px] leading-relaxed text-muted-foreground">
             Based on what&apos;s left in Finarc. Interest isn&apos;t added here, so if your lender charges it on the
@@ -225,6 +242,121 @@ export function LoanPayoffCard({
         </>
       )}
     </WidgetCard>
+  );
+}
+
+function PaceBar({
+  label,
+  value,
+  most,
+  color,
+  tone,
+}: {
+  label: string;
+  value: number;
+  most: number;
+  color: string;
+  tone?: string;
+}) {
+  const money = useMoney();
+  return (
+    <div>
+      <div className="flex items-baseline justify-between gap-3">
+        <dt className="truncate text-[11px] text-muted-foreground">{label}</dt>
+        <dd className={cn("text-[13px] font-semibold", tone)}>
+          <Masked className="tabular">{money.compact(value)}</Masked>
+        </dd>
+      </div>
+      <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted" aria-hidden>
+        <div className="h-full rounded-full" style={{ width: `${most > 0 ? (value / most) * 100 : 0}%`, background: color }} />
+      </div>
+    </div>
+  );
+}
+
+/** The loan as a road: behind you, still ahead at this pace, and where the plan ends. */
+function PayoffTrack({
+  start,
+  today,
+  payoff,
+  planned,
+  className,
+}: {
+  start: Date;
+  today: Date;
+  payoff: Date;
+  planned: Date | null;
+  className?: string;
+}) {
+  const from = Math.min(start.getTime(), today.getTime());
+  const to = Math.max(payoff.getTime(), planned?.getTime() ?? 0);
+  const at = (d: Date) => Math.min(100, Math.max(0, ((d.getTime() - from) / (to - from || 1)) * 100));
+  const now = at(today);
+  const clear = at(payoff);
+  const plan = planned && planned > today ? at(planned) : null;
+  const early = plan !== null && clear < plan;
+  const gapColor = early ? "hsl(var(--positive-fill))" : "hsl(var(--caution-fill))";
+  // Labels near either end lean inwards instead of leaving the card.
+  const place = (pct: number) => ({
+    left: `${pct}%`,
+    transform: `translateX(${pct < 14 ? 0 : pct > 86 ? -100 : -50}%)`,
+  });
+  const month = (d: Date) => format(d, "MMM yyyy");
+
+  return (
+    <div
+      className={className}
+      role="img"
+      aria-label={`Loan from ${month(start)}, clear around ${month(payoff)}${planned ? `, planned for ${month(planned)}` : ""}`}
+    >
+      <div className="relative h-4 text-[11px] font-medium" aria-hidden>
+        {clear - now > 22 ? (
+          <span className="absolute whitespace-nowrap text-muted-foreground" style={place(now)}>
+            Today
+          </span>
+        ) : null}
+        <span className="absolute whitespace-nowrap" style={place(clear)}>
+          Debt-free
+        </span>
+      </div>
+      <div className="relative mt-1.5 h-3" aria-hidden>
+        <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-muted" />
+        <span
+          className="absolute left-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full"
+          style={{ width: `${now}%`, background: "hsl(var(--viz-6))" }}
+        />
+        <span
+          className="absolute top-1/2 h-1.5 -translate-y-1/2"
+          style={{ left: `${now}%`, width: `${clear - now}%`, background: "hsl(var(--viz-6) / 0.3)" }}
+        />
+        {plan !== null && Math.abs(plan - clear) > 0.5 ? (
+          <span
+            className="absolute top-1/2 h-1.5 -translate-y-1/2 rounded-full"
+            style={{
+              left: `${Math.min(plan, clear)}%`,
+              width: `${Math.abs(plan - clear)}%`,
+              background: `repeating-linear-gradient(135deg, ${gapColor} 0 2px, transparent 2px 6px)`,
+            }}
+          />
+        ) : null}
+        <span
+          className="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-foreground"
+          style={{ left: `${now}%` }}
+        />
+        <span
+          className="absolute top-1/2 h-3 w-3 -translate-y-1/2 rounded-full border-2 border-card bg-positive-fill"
+          style={{ left: `${clear}%`, transform: `translate(${clear > 98 ? -100 : -50}%, -50%)` }}
+        />
+      </div>
+      <div className="relative mt-1.5 h-4 text-[11px] text-muted-foreground" aria-hidden>
+        <span className="absolute left-0">{month(start)}</span>
+        {plan !== null && plan > 40 ? (
+          <span className="absolute whitespace-nowrap" style={place(plan)}>
+            Plan: {month(planned!)}
+          </span>
+        ) : null}
+      </div>
+    </div>
   );
 }
 

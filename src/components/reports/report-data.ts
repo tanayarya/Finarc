@@ -137,7 +137,7 @@ export const num = (value: string | number | null | undefined) => {
 
 export function changeOf(current: number, previous: number) {
   const delta = current - previous;
-  const pct = previous !== 0 ? delta / Math.abs(previous) : null;
+  const pct = previous !== 0 ? delta / Math.abs(previous) : current === 0 ? 0 : null;
   return { delta, pct };
 }
 
