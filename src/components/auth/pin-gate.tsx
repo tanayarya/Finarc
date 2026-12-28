@@ -5,6 +5,7 @@ import { startAuthentication } from "@simplewebauthn/browser";
 import { useSWRConfig } from "swr";
 import { motion, useAnimationControls } from "motion/react";
 import { Delete, KeyRound, Loader2 } from "lucide-react";
+import { Logo } from "@/components/kit/logo";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
 
@@ -218,7 +219,7 @@ export function PinGate({ children }: Props) {
         onSubmit={useTotp ? onTotpSubmit : onSubmit}
         className="relative mx-auto flex w-full max-w-[320px] flex-1 flex-col items-center justify-center"
       >
-        <img src="/logo.svg" alt="Finarc" className="h-8 w-auto" />
+        <Logo className="h-8" />
 
         <h1 className="mt-10 text-[22px] font-semibold tracking-[-0.02em]">
           {useTotp ? "Authenticator code" : "Enter your PIN"}

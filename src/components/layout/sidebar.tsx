@@ -4,8 +4,9 @@ import * as React from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
-import { LogOut, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { Logo } from "@/components/kit/logo";
 import { cn } from "@/lib/utils";
 import { isNavActive, navItems, navSectionLabels, type NavItem, type NavSection } from "./nav-config";
 
@@ -50,22 +51,24 @@ export function Sidebar() {
           aria-label="Go to dashboard"
           className="relative flex h-10 items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <img
-            src="/app-icon.png"
-            alt=""
+          <span
             className={cn(
-              "h-10 w-10 shrink-0 rounded-[12px] shadow-card transition-[opacity,transform] duration-300",
+              // Wider than the link so it centres on the menu icons below.
+              "-ml-1.5 shrink-0 transition-[opacity,transform] duration-300",
               collapsed ? "opacity-100" : "pointer-events-none absolute scale-90 opacity-0"
             )}
-          />
-          <img
-            src="/logo.svg"
-            alt="Finarc"
+          >
+            <Logo variant="mark" inverted className="h-[20.5px]" />
+          </span>
+          <span
             className={cn(
-              "h-7 w-auto pl-1 transition-[opacity,transform] duration-300",
+              // Lines the F up with the menu icons below.
+              "shrink-0 pl-[14px] transition-[opacity,transform] duration-300",
               collapsed ? "pointer-events-none absolute -translate-x-2 opacity-0" : "opacity-100"
             )}
-          />
+          >
+            <Logo inverted className="h-7" />
+          </span>
         </Link>
       </div>
 
@@ -110,29 +113,32 @@ export function Sidebar() {
         })}
       </nav>
 
-      {/* Footer: settings, logout, collapse */}
-      <div className="shrink-0 space-y-1 px-5 pb-5">
-        {settings ? (
-          <SidebarLink item={settings} active={isNavActive(pathname, settings.href)} collapsed={collapsed} />
-        ) : null}
-        <SidebarButton
-          icon={LogOut}
-          label="Logout"
-          collapsed={collapsed}
-          onClick={async () => {
-            await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
-            sessionStorage.removeItem("finarc_auth");
-            window.location.reload();
-          }}
-        />
-        <SidebarButton
-          icon={collapsed ? PanelLeftOpen : PanelLeftClose}
-          label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-          visibleLabel="Collapse"
-          collapsed={collapsed}
-          aria-expanded={!collapsed}
-          onClick={() => setCollapsed((value) => !value)}
-        />
+      {/* Footer: Settings stays put; the toggle sits beside it, or above it when collapsed. */}
+      <div className={cn("relative shrink-0 px-5 pb-5", collapsed ? "pt-11" : "pt-1")}>
+        <div className={cn(!collapsed && "pr-11")}>
+          {settings ? (
+            <SidebarLink item={settings} active={isNavActive(pathname, settings.href)} collapsed={collapsed} />
+          ) : null}
+        </div>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <button
+              type="button"
+              aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
+              onClick={() => setCollapsed((value) => !value)}
+              className={cn(
+                "absolute grid h-9 w-9 place-items-center rounded-full text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring",
+                collapsed ? "bottom-[68px] left-6" : "bottom-6 right-5"
+              )}
+            >
+              {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="right" sideOffset={10}>
+            {collapsed ? "Expand sidebar" : "Collapse sidebar"}
+          </TooltipContent>
+        </Tooltip>
       </div>
     </aside>
   );
@@ -180,43 +186,6 @@ function SidebarLink({ item, active, collapsed }: { item: NavItem; active: boole
       <TooltipTrigger asChild>{link}</TooltipTrigger>
       <TooltipContent side="right" sideOffset={10}>
         {item.label}
-      </TooltipContent>
-    </Tooltip>
-  );
-}
-
-function SidebarButton({
-  icon: Icon,
-  label,
-  visibleLabel,
-  collapsed,
-  ...props
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  label: string;
-  visibleLabel?: string;
-  collapsed: boolean;
-} & React.ButtonHTMLAttributes<HTMLButtonElement>) {
-  const button = (
-    <button
-      type="button"
-      aria-label={label}
-      className="group flex h-11 w-full items-center gap-3 rounded-full pl-[13px] pr-3 text-sm font-medium text-muted-foreground outline-none transition-colors hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      {...props}
-    >
-      <Icon className="h-[18px] w-[18px] shrink-0 transition-transform duration-200 group-active:scale-90" />
-      <span className={cn("truncate transition-opacity duration-200", collapsed ? "opacity-0" : "opacity-100")}>
-        {visibleLabel ?? label}
-      </span>
-    </button>
-  );
-
-  if (!collapsed) return button;
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent side="right" sideOffset={10}>
-        {label}
       </TooltipContent>
     </Tooltip>
   );

@@ -1,5 +1,5 @@
-const CACHE_NAME = "finarc-v2";
-const STATIC_ASSETS = ["/logo.svg", "/app-icon.png", "/manifest.json"];
+const CACHE_NAME = "finarc-v3";
+const STATIC_ASSETS = ["/logo-black.svg", "/logo-white.svg", "/mark-black.svg", "/mark-white.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(

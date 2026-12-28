@@ -3,9 +3,10 @@
 import * as React from "react";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { Moon, Search, Sun } from "lucide-react";
+import { LogOut, Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { isNavActive, navItems } from "./nav-config";
 import { QuickAddButton } from "@/components/transactions/quick-add-button";
@@ -37,12 +38,11 @@ export function TopBar() {
         // (hidden) because the quick-add button inside owns the N shortcut and
         // the open-transaction event the tab bar's add button sends.
         "hidden h-[3.75rem] shrink-0 items-center gap-2 px-3",
-        "md:shell-dark md:static md:flex md:h-16 md:gap-4 md:border-0 md:bg-transparent md:pl-1 md:pr-3 md:backdrop-blur-none"
+        "md:shell-dark md:relative md:flex md:h-16 md:gap-4 md:border-0 md:bg-transparent md:pl-0 md:pr-3 md:backdrop-blur-none"
       )}
     >
-      <h1 className="min-w-0 truncate text-[17px] font-semibold tracking-tight md:w-40 md:text-lg">
-        {pageLabel(pathname)}
-      </h1>
+      {/* Screen readers only: every page shows its own title. */}
+      <h1 className="sr-only">{pageLabel(pathname)}</h1>
 
       <button
         type="button"
@@ -59,6 +59,7 @@ export function TopBar() {
       <div className="ml-auto flex shrink-0 items-center gap-1.5">
         <QuickAddButton />
         <ThemeToggle />
+        <LogoutButton />
       </div>
     </header>
   );
@@ -91,5 +92,28 @@ function ThemeToggle() {
         </motion.span>
       </AnimatePresence>
     </Button>
+  );
+}
+
+function LogoutButton() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Log out"
+          className="md:bg-card md:shadow-card md:ring-1 md:ring-border md:hover:bg-card"
+          onClick={async () => {
+            await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+            sessionStorage.removeItem("finarc_auth");
+            window.location.reload();
+          }}
+        >
+          <LogOut className="h-[18px] w-[18px]" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent side="bottom">Log out</TooltipContent>
+    </Tooltip>
   );
 }
