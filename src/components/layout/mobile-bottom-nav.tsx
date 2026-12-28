@@ -8,8 +8,10 @@ import { useTheme } from "next-themes";
 import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { ChevronRight, Grid2x2, LogOut, Monitor, Moon, Plus, Search, Sun } from "lucide-react";
 import { isNavActive, mobileMoreItems, mobileNavItems, type NavItem } from "./nav-config";
+import { useNavTarget } from "./use-nav-target";
 import { OPEN_COMMAND_PALETTE_EVENT, OPEN_TRANSACTION_EVENT } from "@/lib/app-events";
 import { cn } from "@/lib/utils";
+import { useAppLock } from "@/components/auth/app-lock";
 import { haptic } from "@/lib/haptics";
 
 /**
@@ -19,8 +21,9 @@ import { haptic } from "@/lib/haptics";
  */
 export function MobileBottomNav() {
   const pathname = usePathname();
+  const { current, go } = useNavTarget();
   const [moreOpen, setMoreOpen] = React.useState(false);
-  const onMorePage = mobileMoreItems.some((item) => isNavActive(pathname, item.href));
+  const onMorePage = mobileMoreItems.some((item) => isNavActive(current, item.href));
 
   // Close the sheet once navigation lands on a new page.
   React.useEffect(() => setMoreOpen(false), [pathname]);
@@ -33,7 +36,7 @@ export function MobileBottomNav() {
       <nav aria-label="Primary" className="shell-dark safe-area-float-bottom fixed inset-x-3 z-30 md:hidden">
         <ul className="mx-auto flex h-[var(--tabbar-height)] max-w-md items-stretch gap-0.5 rounded-full bg-shell p-1.5 shadow-float dark:ring-1 dark:ring-white/[0.07]">
           {left.map((item) => (
-            <TabLink key={item.href} item={item} active={isNavActive(pathname, item.href)} />
+            <TabLink key={item.href} item={item} active={isNavActive(current, item.href)} onGo={go} />
           ))}
           <li className="flex flex-1 items-center justify-center">
             <button
@@ -49,7 +52,7 @@ export function MobileBottomNav() {
             </button>
           </li>
           {right.map((item) => (
-            <TabLink key={item.href} item={item} active={isNavActive(pathname, item.href)} />
+            <TabLink key={item.href} item={item} active={isNavActive(current, item.href)} onGo={go} />
           ))}
           <li className="flex-1">
             <button
@@ -93,14 +96,25 @@ function ActivePill() {
   );
 }
 
-function TabLink({ item, active }: { item: NavItem; active: boolean }) {
+function TabLink({
+  item,
+  active,
+  onGo,
+}: {
+  item: NavItem;
+  active: boolean;
+  onGo: (event: React.MouseEvent, href: string) => void;
+}) {
   const Icon = item.icon;
   return (
     <li className="flex-1">
       <Link
         href={item.href}
         aria-current={active ? "page" : undefined}
-        onClick={() => haptic("selection")}
+        onClick={(e) => {
+          haptic("selection");
+          onGo(e, item.href);
+        }}
         className={tabClass(active)}
       >
         {active ? <ActivePill /> : null}
@@ -138,6 +152,7 @@ function MoreSheet({
     window.setTimeout(() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT)), 160);
   };
 
+  const locked = useAppLock();
   const lock = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     sessionStorage.removeItem("finarc_auth");
@@ -224,6 +239,7 @@ function MoreSheet({
                 })}
               </div>
             </div>
+            {locked ? (
             <button
               type="button"
               onClick={lock}
@@ -233,6 +249,7 @@ function MoreSheet({
               Log out
               <ChevronRight className="ml-auto h-4 w-4 text-muted-foreground" />
             </button>
+            ) : null}
           </div>
         </SheetPrimitive.Content>
       </SheetPrimitive.Portal>

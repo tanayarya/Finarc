@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
+import { isLocked, LEGACY_PIN } from "@/lib/services/app-lock";
 
-const DEFAULT_PIN = "123456";
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 export interface StoredWebAuthnCredential {
@@ -16,7 +16,10 @@ export interface StoredWebAuthnCredential {
 
 export interface AuthConfig {
   authPrimaryMethod: AuthPrimaryMethod;
+  /** Whether the app is locked at all. */
   pinEnabled: boolean;
+  /** Still the PIN every old install came with. */
+  pinIsDefault: boolean;
   totpEnabled: boolean;
   webAuthnEnabled: boolean;
   webAuthnCredentials: Array<{ id: string; name: string; createdAt: string; lastUsedAt?: string }>;
@@ -42,26 +45,26 @@ export async function deleteSetting(key: string) {
 
 export async function verifyPin(pin: unknown) {
   if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) return false;
-  const storedPin = (await getSetting("pin")) ?? DEFAULT_PIN;
-  return safeEqual(pin, storedPin);
-}
-
-export async function setPin(pin: string) {
-  await setSetting("pin", pin);
+  if (!(await isLocked())) return false;
+  const storedPin = await getSetting("pin");
+  return storedPin !== undefined && safeEqual(pin, storedPin);
 }
 
 export async function getAuthConfig(): Promise<AuthConfig> {
-  const [totpSecret, credentials, savedPrimaryMethod] = await Promise.all([
+  const pinEnabled = await isLocked();
+  const [totpSecret, credentials, savedPrimaryMethod, pin] = await Promise.all([
     getSetting("authTotpSecret"),
     getWebAuthnCredentials(),
     getSetting("authPrimaryMethod"),
+    getSetting("pin"),
   ]);
   const totpEnabled = Boolean(totpSecret);
   const authPrimaryMethod: AuthPrimaryMethod = savedPrimaryMethod === "totp" && totpEnabled ? "totp" : "pin";
 
   return {
     authPrimaryMethod,
-    pinEnabled: true,
+    pinEnabled,
+    pinIsDefault: pin === LEGACY_PIN,
     totpEnabled,
     webAuthnEnabled: credentials.length > 0,
     webAuthnCredentials: credentials.map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),

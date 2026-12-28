@@ -38,12 +38,11 @@ A self-hosted, modern personal finance operating system. Track accounts, budgets
 1. Click "Deploy"
 2. Wait 2-3 minutes for the build to complete
 3. The database tables are created automatically during build, and updated on every later production deploy. If an update would delete data, the build stops and your current version stays live
-4. Open your app URL — you'll see the PIN screen
+4. Open your app URL. It opens straight away, with no login
 
-### Step 5: Login
+### Step 5: Set a PIN (recommended)
 
-- Default PIN: `123456`
-- Change it in Settings → Preferences after first login
+Your app is on the internet, so until you set a PIN anyone who has its address can open it. Go to **Settings → Security**, choose a 6-digit PIN and press **Turn on PIN**. You can add an authenticator app or a security key there too.
 
 That's it. No terminal commands needed.
 
@@ -72,7 +71,7 @@ cd finarc
 docker compose up --build
 ```
 
-Opens at http://localhost:3000. PostgreSQL included in the Docker setup. Default PIN: `123456`.
+Opens at http://localhost:3000. PostgreSQL included in the Docker setup. There is no login until you set a PIN.
 
 ---
 
@@ -94,7 +93,7 @@ npm run dev            # starts at http://localhost:3000
 - Next.js 14 (App Router) · TypeScript · React 18
 - Tailwind CSS · shadcn/ui (Radix primitives)
 - Prisma ORM · PostgreSQL
-- Recharts · SWR · react-hook-form · Zod
+- Hand-made SVG charts · SWR · react-hook-form · Zod
 - decimal.js for money math
 - yahoo-finance2 (stocks) · mfapi.in (mutual funds) · gold-api.com (gold/silver)
 - Telegram Bot API (notifications + transaction input)
@@ -116,9 +115,13 @@ npm run dev            # starts at http://localhost:3000
 - **Telegram Bot** — Notifications + natural language transaction recording
 - **Settings** — Currency, theme, PIN, trading charges, backup/restore, CSV export
 
-## Default PIN
+## PIN
 
-`123456` — change it in Settings → Preferences after first login.
+New installs open without a login. Set, change or turn off a 6-digit PIN in **Settings → Security**. Setting one locks every other browser within 15 minutes.
+
+**Updating an older install?** The PIN used to be `123456` by default. If your app already holds data, it stays locked with the PIN it had, so an update never opens it. Change it, or turn it off, in Settings → Security.
+
+**Forgot it?** In your database's `AppSetting` table, delete the `pin` row and set `appLock` to `off` (add that row if it isn't there). The app then opens without a login, and you can set a new PIN.
 
 ## Environment Variables
 
@@ -150,8 +153,8 @@ npm run demo        # http://localhost:3000, PIN 123456
 **"The table ... does not exist in the current database"**
 → The database is older than the app. Redeploy on Vercel (tables are updated during the production build). If you set a custom Build Command in Vercel, clear it so `vercel-build` runs.
 
-**PIN 123456 doesn't work**
-→ Database connection failed. Check your DATABASE_URL is correct and the database is accessible.
+**It asks for a PIN I never set**
+→ Either this install is from before the PIN was optional (try `123456`), or the app can't reach its database, in which case it stays locked to be safe. Check that `DATABASE_URL` is correct and the database is accessible.
 
 **Charts show black tooltip in dark mode**
 → Hard refresh (Ctrl+Shift+R) to clear cached CSS.

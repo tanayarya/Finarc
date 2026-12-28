@@ -4,7 +4,8 @@ import * as React from "react";
 import Link from "next/link";
 import { addDays, differenceInCalendarDays, format } from "date-fns";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { Inbox, X } from "lucide-react";
+import { Inbox, LockOpen, X } from "lucide-react";
+import { useAppLock } from "@/components/auth/app-lock";
 import { Masked, useMoney } from "@/components/kit/money";
 import { IconChip, TINTS, type Tint } from "@/components/kit/widget";
 import type { DashboardData } from "@/hooks/use-data";
@@ -34,6 +35,7 @@ function dayLabel(date: Date, today: Date) {
 /** What needs attention, each with its own small picture and the first thing to act on. */
 function useAlerts(data?: DashboardData): Alert[] {
   const money = useMoney();
+  const locked = useAppLock();
   const today = new Date();
   const alerts: Alert[] = [];
   if (!data) return alerts;
@@ -115,7 +117,24 @@ function useAlerts(data?: DashboardData): Alert[] {
       glyph: <IconChip icon={<Inbox />} tint="brand" />,
     });
 
+  // Last, and gone for good once hidden: being open is a fair choice, but it should be a known one.
+  if (!locked && !isPrivateAddress(window.location.hostname))
+    alerts.push({
+      key: "lock",
+      about: "open",
+      href: "/settings?tab=security",
+      lead: "No PIN",
+      rest: "set",
+      detail: "Anyone can open this app",
+      glyph: <IconChip icon={<LockOpen />} tint="brand" />,
+    });
+
   return alerts;
+}
+
+/** This computer or a home network, where nobody outside can reach the app. */
+function isPrivateAddress(host: string) {
+  return /^(localhost|.*\.local(host)?|127\..*|10\..*|192\.168\..*|172\.(1[6-9]|2\d|3[01])\..*|\[?::1\]?)$/.test(host);
 }
 
 function share(budget: DashboardData["budgets"][number]) {
@@ -293,7 +312,7 @@ function WeekGlyph({ days }: { days: number[] }) {
 }
 
 /** A budget as a ring: nearly closed when close to the limit, on a second lap once over it. */
-function LapGlyph({ share: used, tint }: { share: number; tint: Tint }) {
+export function LapGlyph({ share: used, tint }: { share: number; tint: Tint }) {
   const over = used > 1;
   const lap = over ? Math.min(0.92, Math.max(0.12, used - 1)) : Math.max(0.04, used);
   const color = TINTS[tint].fill;

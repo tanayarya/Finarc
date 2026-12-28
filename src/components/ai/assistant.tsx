@@ -3,17 +3,18 @@
 import * as React from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { ArrowUp, CalendarClock, PieChart, RotateCcw, Settings, Target, Wallet, X } from "lucide-react";
-import { Masked, PrivacyProvider, useMoney } from "@/components/kit/money";
-import { IconChip, type Tint } from "@/components/kit/widget";
+import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { ArrowUp, RotateCcw, Settings, X } from "lucide-react";
+import { Masked, PrivacyProvider } from "@/components/kit/money";
 import { useDashboard, type DashboardData } from "@/hooks/use-data";
 import { cardsForQuestion, rowsCovered, shapeReply, type AICard } from "@/lib/ai-cards";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { AnswerCard, namesOnCard } from "./answer-cards";
 import { DigitField, Figures } from "./digits";
+import { Flight, rise } from "./flight";
 import { Mascot, type Mood } from "./mascot";
+import { Welcome } from "./welcome";
 
 /** The numbers get at least this long on screen, even when the answer comes back at once. */
 const MIN_WAIT = 1500;
@@ -45,6 +46,14 @@ export function Assistant() {
   const loading = turns.some((t) => t.status === "loading");
   const reduce = useReducedMotion();
   const [hover, setHover] = React.useState(false);
+  // The mascot is in one place at a time: gone from the corner until the window has closed.
+  const [away, setAway] = React.useState(false);
+  const [landed, setLanded] = React.useState(false);
+  React.useEffect(() => {
+    if (!landed) return;
+    const timer = setTimeout(() => setLanded(false), 900);
+    return () => clearTimeout(timer);
+  }, [landed]);
   // Answers already read once don't play again when the window is reopened.
   const settled = React.useRef(new Set<number>()).current;
 
@@ -91,16 +100,20 @@ export function Assistant() {
         onClick={() => {
           haptic("tap");
           setHover(false);
+          setAway(true);
           setOpen(true);
         }}
         onPointerEnter={(e) => setHover(e.pointerType === "mouse")}
         onPointerLeave={() => setHover(false)}
         aria-label="Open AI chat"
-        className="safe-area-fab group fixed right-4 z-40 rounded-[22px] outline-none transition-transform duration-200 hover:-translate-y-0.5 active:scale-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background md:bottom-8 md:right-8"
+        className={cn(
+          "safe-area-fab group fixed right-4 z-40 rounded-[22px] outline-none transition-transform duration-200 hover:-translate-y-0.5 active:scale-90 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background md:bottom-8 md:right-8",
+          away && "pointer-events-none opacity-0",
+        )}
       >
         <Mascot
           follow
-          mood={hover ? "happy" : "idle"}
+          mood={hover || landed ? "happy" : "idle"}
           className="h-16 drop-shadow-[0_6px_12px_rgb(0_0_0/0.18)] md:h-[76px]"
         />
         <span
@@ -111,10 +124,16 @@ export function Assistant() {
         </span>
       </button>
       <Dialog.Root open={open} onOpenChange={setOpen}>
-        <AnimatePresence>
+        <AnimatePresence
+          onExitComplete={() => {
+            setAway(false);
+            setLanded(true);
+          }}
+        >
           {open ? (
             <AssistantPanel
               key="panel"
+              corner={openerRef}
               turns={turns}
               loading={loading}
               settled={settled}
@@ -160,6 +179,7 @@ function useVisibleArea(on: boolean) {
 }
 
 function AssistantPanel({
+  corner,
   turns,
   loading,
   settled,
@@ -168,6 +188,7 @@ function AssistantPanel({
   onClose,
   onClosed,
 }: {
+  corner: React.RefObject<HTMLButtonElement>;
   turns: Turn[];
   loading: boolean;
   settled: Set<number>;
@@ -186,8 +207,8 @@ function AssistantPanel({
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const last = turns[turns.length - 1];
   const [input, setInput] = React.useState("");
-  // Hands up for a moment when an answer lands, or when it is tapped.
-  const [cheer, setCheer] = React.useState(0);
+  // Hands up for a moment when an answer lands, when it is tapped, and on the way in.
+  const [cheer, setCheer] = React.useState(() => Date.now());
   React.useEffect(() => {
     if (cheer === 0) return;
     const timer = setTimeout(() => setCheer(0), 1600);
@@ -217,7 +238,9 @@ function AssistantPanel({
     setInput("");
   };
 
-  const offscreen = phone ? { y: "100%" } : { x: 40, scale: 0.97, opacity: 0 };
+  const clipPath = useMotionValue("none");
+  const opacity = useMotionValue(0);
+  const [flying, setFlying] = React.useState(!reduce);
   return (
     <Dialog.Portal forceMount>
       <Dialog.Overlay asChild forceMount>
@@ -247,12 +270,8 @@ function AssistantPanel({
         <motion.aside
           ref={panelRef}
           tabIndex={-1}
-          initial={reduce ? { opacity: 0 } : offscreen}
-          animate={{ x: 0, y: 0, scale: 1, opacity: 1 }}
-          exit={reduce ? { opacity: 0 } : offscreen}
-          transition={{ type: "spring", stiffness: 340, damping: 36 }}
-          style={phone && area ? { height: area.height, top: area.top } : undefined}
-          className="fixed inset-x-0 top-0 z-50 flex h-dvh origin-bottom-right flex-col overflow-hidden bg-background outline-none md:inset-x-auto md:bottom-5 md:right-5 md:top-5 md:h-auto md:w-[440px] md:rounded-[32px] md:bg-card md:shadow-float md:ring-1 md:ring-border"
+          style={{ clipPath, opacity, ...(phone && area ? { height: area.height, top: area.top } : null) }}
+          className="fixed inset-x-0 top-0 z-50 flex h-dvh flex-col overflow-hidden bg-background outline-none md:inset-x-auto md:bottom-5 md:right-5 md:top-5 md:h-auto md:w-[440px] md:rounded-[32px] md:bg-card md:shadow-float md:ring-1 md:ring-border"
         >
           {/* Only this scrolls. The header floats over it, so the chat fades and blurs as it passes under. */}
           <div
@@ -260,7 +279,7 @@ function AssistantPanel({
             className={cn(
               "relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 md:px-5",
               turns.length === 0
-                ? "pt-[calc(1.25rem+env(safe-area-inset-top))]"
+                ? "pt-[calc(1.375rem+env(safe-area-inset-top))]"
                 : "pt-[calc(7rem+env(safe-area-inset-top))]",
             )}
           >
@@ -268,16 +287,19 @@ function AssistantPanel({
               <Welcome
                 data={data}
                 mood={mood}
+                flying={flying}
                 onHello={() => {
                   haptic("tap");
                   setCheer(Date.now());
                 }}
                 onAsk={send}
+                onNavigate={onClose}
               />
             ) : (
               turns.map((turn) => (
-                <article
+                <motion.article
                   key={turn.id}
+                  {...rise(0.16)}
                   ref={turn === last ? lastRef : undefined}
                   className={cn("pb-8 pt-2", turn === last && "min-h-full")}
                 >
@@ -292,7 +314,7 @@ function AssistantPanel({
                     )}
                   </div>
                   {turn === last && turn.status !== "loading" ? <FollowUps turns={turns} onAsk={send} /> : null}
-                </article>
+                </motion.article>
               ))
             )}
           </div>
@@ -319,7 +341,9 @@ function AssistantPanel({
                   }}
                   className="flex flex-col items-center outline-none"
                 >
-                  <Mascot mood={mood} holding={subject} follow className="h-[68px]" />
+                  <span data-seat className={cn("block", flying && "opacity-0")}>
+                    <Mascot mood={mood} holding={subject} follow className="h-[68px]" />
+                  </span>
                   <span className="mt-0.5 text-[13px] font-semibold tracking-tight">Finarc AI</span>
                 </button>
               ) : (
@@ -335,9 +359,28 @@ function AssistantPanel({
             {loading ? "Working on it" : last ? <Figures text={last.reply} /> : null}
           </p>
 
-          <Composer inputRef={inputRef} input={input} loading={loading} onInput={setInput} onSend={() => send(input)} />
+          <motion.div {...rise(0.34)} className="shrink-0">
+            <Composer
+              inputRef={inputRef}
+              input={input}
+              loading={loading}
+              onInput={setInput}
+              onSend={() => send(input)}
+            />
+          </motion.div>
         </motion.aside>
       </Dialog.Content>
+      <div className="contents">
+        <Flight
+          corner={corner}
+          panel={panelRef}
+          clip={clipPath}
+          opacity={opacity}
+          mood={mood}
+          holding={subject}
+          onFlying={setFlying}
+        />
+      </div>
     </Dialog.Portal>
   );
 }
@@ -454,110 +497,6 @@ function HeaderButton({
   );
 }
 
-/* ── First screen ─────────────────────────────────────────────────────── */
-
-function Welcome({
-  data,
-  mood,
-  onHello,
-  onAsk,
-}: {
-  data?: DashboardData;
-  mood: Mood;
-  onHello: () => void;
-  onAsk: (text: string) => void;
-}) {
-  const money = useMoney();
-  const [holding, setHolding] = React.useState<AICard | null>(null);
-  const tiles = React.useMemo(() => {
-    const top = data?.categoryBreakdown.reduce<DashboardData["categoryBreakdown"][number] | null>(
-      (best, c) => (!best || c.amount > best.amount ? c : best),
-      null,
-    );
-    const over = data?.budgets.filter((b) => b.status === "OVER_BUDGET").length ?? 0;
-    const near = data?.budgets.filter((b) => b.status === "NEAR_LIMIT").length ?? 0;
-    const next = data?.upcomingRecurring.find((r) => r.type !== "INCOME");
-    const net = Number(data?.summary.net ?? 0);
-    const noFlow = Number(data?.summary.income ?? 0) === 0 && Number(data?.summary.expense ?? 0) === 0;
-    const list: Array<{ icon: React.ReactNode; tint: Tint; card: AICard; question: string; fact: React.ReactNode }> = [
-      {
-        icon: <PieChart />,
-        tint: "violet",
-        card: "spending",
-        question: "Where did my money go?",
-        fact: top ? `Mostly ${top.name}` : "No spending yet",
-      },
-      {
-        icon: <Target />,
-        tint: over > 0 ? "negative" : near > 0 ? "caution" : "positive",
-        card: "budgets",
-        question: "Am I over budget?",
-        fact: !data?.budgets.length
-          ? "No budgets yet"
-          : over > 0
-            ? `${over} over`
-            : near > 0
-              ? `${near} near limit`
-              : "All on track",
-      },
-      {
-        icon: <CalendarClock />,
-        tint: "coral",
-        card: "upcoming",
-        question: "What's due next?",
-        fact: next ? next.name : "Nothing scheduled",
-      },
-      {
-        icon: <Wallet />,
-        tint: "teal",
-        card: "cashflow",
-        question: "How is this month going?",
-        fact: noFlow ? (
-          "Nothing recorded yet"
-        ) : (
-          <>
-            <Masked>{money.compact(Math.abs(net))}</Masked> {net >= 0 ? "kept" : "short"}
-          </>
-        ),
-      },
-    ];
-    return list;
-  }, [data, money]);
-
-  return (
-    <div className="flex min-h-full flex-col justify-end pb-4 md:justify-center md:pb-8">
-      <div className="flex flex-1 flex-col items-center justify-center pb-6 text-center md:flex-none">
-        <button type="button" tabIndex={-1} aria-hidden onClick={onHello} className="outline-none">
-          <Mascot mood={mood} holding={holding} follow className="h-[164px]" />
-        </button>
-        <p className="mt-4 text-[26px] font-semibold leading-tight tracking-[-0.03em]">Ask me about your money</p>
-        <p className="mt-1.5 text-[15px] text-muted-foreground">I answer with your own numbers.</p>
-      </div>
-      <ul className="grid grid-cols-2 gap-2.5">
-        {tiles.map((tile) => (
-          <li key={tile.question}>
-            <button
-              type="button"
-              onClick={() => onAsk(tile.question)}
-              onPointerEnter={() => setHolding(tile.card)}
-              onPointerLeave={() => setHolding(null)}
-              onFocus={() => setHolding(tile.card)}
-              onBlur={() => setHolding(null)}
-              className="flex h-full w-full flex-col items-start rounded-[22px] bg-card p-4 text-left outline-none transition-transform hover:-translate-y-0.5 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring md:bg-muted/60"
-            >
-              <IconChip icon={tile.icon} tint={tile.tint} />
-              <span className="mt-4 text-[15px] font-medium leading-snug tracking-tight">{tile.question}</span>
-              <span className="mt-1 line-clamp-1 text-[13px] text-muted-foreground">
-                {data ? tile.fact : <span className="shimmer inline-block h-3 w-20 rounded-full" />}
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
-}
-
 /* ── Answers ──────────────────────────────────────────────────────────── */
 
 /** While the answer is worked out: a chart of numbers that never sits still. */
@@ -626,7 +565,7 @@ function Answer({
         ))}
         {failed ? (
           <Link
-            href="/settings"
+            href="/settings?tab=ai"
             onClick={onNavigate}
             className="!mt-3 inline-flex h-10 items-center gap-2 rounded-full bg-foreground px-4 text-sm font-medium text-background outline-none transition-transform active:scale-95 focus-visible:ring-2 focus-visible:ring-ring"
           >

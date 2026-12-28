@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import useSWR, { mutate } from "swr";
-import { RefreshCw } from "lucide-react";
+import { ExternalLink, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -26,6 +26,17 @@ interface AIConfig {
   geminiModel: string;
   ollamaModel: string;
 }
+
+const PROVIDERS: Array<{ id: AIProvider; name: string }> = [
+  { id: "openai", name: "OpenAI" },
+  { id: "gemini", name: "Gemini" },
+  { id: "ollama", name: "Ollama" },
+];
+
+const KEY_PAGE = {
+  openai: { name: "OpenAI", href: "https://platform.openai.com/api-keys" },
+  gemini: { name: "Google AI Studio", href: "https://aistudio.google.com/apikey" },
+};
 
 const modelsKey = (provider: AIProvider) => `/api/ai/models?provider=${provider}`;
 
@@ -83,17 +94,7 @@ export function AISettings() {
         <CardDescription>Configure the AI provider for the chat assistant.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
-        <div className="max-w-sm space-y-1.5">
-          <Label className="text-xs">Provider</Label>
-          <Select value={provider} onValueChange={(v) => setProvider(v as AIProvider)}>
-            <SelectTrigger aria-label="AI provider"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="openai">OpenAI</SelectItem>
-              <SelectItem value="gemini">Google Gemini</SelectItem>
-              <SelectItem value="ollama">Ollama (Local)</SelectItem>
-            </SelectContent>
-          </Select>
-        </div>
+        <ProviderPicker value={provider} onChange={setProvider} config={config} />
 
         {provider === "ollama" ? (
           <div className="max-w-sm space-y-1.5">
@@ -111,6 +112,15 @@ export function AISettings() {
               value={keys[provider]}
               onChange={(e) => setKeys((k) => ({ ...k, [provider]: e.target.value }))}
             />
+            <a
+              href={KEY_PAGE[provider].href}
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1 rounded text-xs text-muted-foreground underline-offset-4 outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Get a key from {KEY_PAGE[provider].name}
+              <ExternalLink className="h-3 w-3" aria-hidden />
+            </a>
           </div>
         )}
 
@@ -135,6 +145,49 @@ export function AISettings() {
         <Button onClick={onSave} disabled={saving}>{saving ? "Saving..." : "Save AI settings"}</Button>
       </CardContent>
     </Card>
+  );
+}
+
+/** Every provider in view, with whether it is ready to use. */
+function ProviderPicker({
+  value,
+  onChange,
+  config,
+}: {
+  value: AIProvider;
+  onChange: (provider: AIProvider) => void;
+  config?: AIConfig;
+}) {
+  const status = (id: AIProvider) => {
+    if (!config) return "\u00a0";
+    const ready = id === "ollama" || (id === "openai" ? config.hasOpenAIKey : config.hasGeminiKey);
+    if (!ready) return "No key";
+    if (config.provider === id) return "In use";
+    return id === "ollama" ? "Local" : "Ready";
+  };
+  return (
+    <fieldset className="max-w-xl">
+      <legend className="mb-1.5 text-xs font-medium leading-none">Provider</legend>
+      <div className="grid grid-cols-3 gap-2">
+        {PROVIDERS.map(({ id, name }) => (
+          <label
+            key={id}
+            className="flex cursor-pointer flex-col gap-0.5 rounded-2xl px-3.5 py-3 ring-1 ring-inset ring-border transition-[box-shadow,background-color] hover:bg-foreground/[0.03] has-[:checked]:bg-foreground/[0.04] has-[:checked]:ring-2 has-[:checked]:ring-foreground has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring sm:px-4"
+          >
+            <input
+              type="radio"
+              name="ai-provider"
+              value={id}
+              checked={value === id}
+              onChange={() => onChange(id)}
+              className="sr-only"
+            />
+            <span className="truncate text-sm font-semibold tracking-tight">{name}</span>
+            <span className="truncate text-xs text-muted-foreground">{status(id)}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

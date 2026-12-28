@@ -1,12 +1,17 @@
+import type { NextRequest } from "next/server";
 import { generateRegistrationOptions } from "@simplewebauthn/server";
 import { ok, fail, handleError } from "@/lib/api";
+import { refuseOpenPass } from "@/lib/services/app-lock";
 import { getWebAuthnCredentials, getWebAuthnRequestContext, setSetting } from "@/lib/services/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request) {
+export async function POST(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     const limited = checkRateLimit(`auth:webauthn-register:${getClientIp(req)}`, { limit: 10, windowMs: 10 * 60 * 1000 });
     if (!limited.ok) return fail("Too many attempts. Try again in a few minutes.", 429);
 

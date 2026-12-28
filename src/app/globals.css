@@ -622,3 +622,12 @@
   -webkit-text-fill-color: currentColor;
   opacity: 0.55;
 }
+
+/* A page on its way out dims, but only when the next one takes a moment to arrive. */
+#main-content > div {
+  transition: opacity 0.15s;
+}
+html[data-navigating] #main-content > div {
+  opacity: 0.45;
+  transition: opacity 0.25s 0.12s;
+}

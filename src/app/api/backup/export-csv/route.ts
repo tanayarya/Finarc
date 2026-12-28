@@ -1,10 +1,15 @@
+import type { NextRequest } from "next/server";
+import { refuseOpenPass } from "@/lib/services/app-lock";
 import { handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     const transactions = await prisma.transaction.findMany({
       orderBy: { occurredAt: "desc" },
       include: { category: true, account: true, fromAccount: true, toAccount: true },

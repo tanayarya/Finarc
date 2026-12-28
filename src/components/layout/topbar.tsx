@@ -8,6 +8,7 @@ import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { useAppLock } from "@/components/auth/app-lock";
 import { isNavActive, navItems } from "./nav-config";
 import { QuickAddButton } from "@/components/transactions/quick-add-button";
 import { OPEN_COMMAND_PALETTE_EVENT } from "@/lib/app-events";
@@ -96,6 +97,8 @@ function ThemeToggle() {
 }
 
 function LogoutButton() {
+  // Without a PIN there is nothing to log out of.
+  if (!useAppLock()) return null;
   return (
     <Tooltip>
       <TooltipTrigger asChild>

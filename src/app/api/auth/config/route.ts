@@ -9,7 +9,7 @@ export async function GET(req: NextRequest) {
   try {
     const config = await getAuthConfig();
     const session = await verifyAuthSessionCookie(req.cookies.get(AUTH_SESSION_COOKIE)?.value);
-    if (session) return ok(config);
+    if (session && (session.method !== "open" || !config.pinEnabled)) return ok(config);
 
     return ok({
       authPrimaryMethod: config.authPrimaryMethod,

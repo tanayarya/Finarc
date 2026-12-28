@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { verifyRegistrationResponse } from "@simplewebauthn/server";
 import { ok, fail, handleError } from "@/lib/api";
+import { refuseOpenPass } from "@/lib/services/app-lock";
 import {
   deleteSetting,
   getSetting,
@@ -14,6 +15,9 @@ export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     const body = await req.json();
     const expectedChallenge = await getSetting("authWebAuthnRegisterChallenge");
     if (!expectedChallenge) return fail("Start security key setup first", 400);

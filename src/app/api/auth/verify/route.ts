@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, fail, handleError } from "@/lib/api";
 import { AUTH_SESSION_COOKIE, authCookieOptions, createAuthSessionCookie } from "@/lib/auth-session";
+import { isLocked } from "@/lib/services/app-lock";
 import { getSetting, verifyPin, verifyTotp } from "@/lib/services/auth";
 import { checkRateLimit, getClientIp } from "@/lib/rate-limit";
 
@@ -12,6 +13,9 @@ export async function POST(req: NextRequest) {
     if (!limited.ok) return fail("Too many attempts. Try again in a few minutes.", 429);
 
     const { method = "pin", pin, code } = await req.json();
+
+    // Nothing to unlock.
+    if (!(await isLocked())) return withAuthCookie(ok({ authenticated: true, method: "open" }), "open", req);
 
     if (method === "totp") {
       const secret = await getSetting("authTotpSecret");
@@ -27,7 +31,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function withAuthCookie(response: ReturnType<typeof ok>, method: "pin" | "totp", req: NextRequest) {
-  response.cookies.set(AUTH_SESSION_COOKIE, await createAuthSessionCookie(method), authCookieOptions(req));
+async function withAuthCookie(response: ReturnType<typeof ok>, method: "pin" | "totp" | "open", req: NextRequest) {
+  response.cookies.set(AUTH_SESSION_COOKIE, await createAuthSessionCookie(method), authCookieOptions(req, method));
   return response;
 }

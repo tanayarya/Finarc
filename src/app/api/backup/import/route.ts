@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, handleError, fail } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { isLocked, keepLockAfterRestore, refuseOpenPass } from "@/lib/services/app-lock";
 import { canOpenVaultKey } from "@/lib/services/document-vault";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,9 @@ interface BackupPayload {
 
 export async function POST(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     const body = (await req.json()) as Partial<BackupPayload>;
     if (body?.format !== BACKUP_FORMAT)
       return fail("Not a Finarc backup file", 400);
@@ -39,6 +43,11 @@ export async function POST(req: NextRequest) {
     if ((body.data.vaultDocuments?.length ?? 0) > 0 && !canOpenVaultKey(body.vaultEncryptionKeyId)) {
       return fail("This vault backup was encrypted with a different document key. Use the same FINARC_DOCUMENT_SECRET before restoring it.", 400);
     }
+
+    // Read before the wipe, so the restore can't change who gets in by accident.
+    const pinBefore = (await isLocked())
+      ? ((await prisma.appSetting.findUnique({ where: { key: "pin" } }))?.value ?? null)
+      : null;
 
     await prisma.$transaction(async (tx) => {
       // Wipe in dependency order (most dependent first)
@@ -58,6 +67,7 @@ export async function POST(req: NextRequest) {
       for (const s of body.data!.settings ?? []) {
         await tx.appSetting.create({ data: s as never });
       }
+      await keepLockAfterRestore(tx, pinBefore);
       for (const a of body.data!.accounts) {
         await tx.account.create({ data: a as never });
       }

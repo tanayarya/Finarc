@@ -8,7 +8,7 @@ import { useMounted } from "@/components/kit/hooks";
 import { AttentionDeck, useAttention } from "./attention-deck";
 import { RangePicker, type RangeValue } from "./range-picker";
 
-function greetingFor(hour: number) {
+export function greetingFor(hour: number) {
   if (hour < 5) return "Good night";
   if (hour < 12) return "Good morning";
   if (hour < 17) return "Good afternoon";

@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { Separator } from "@/components/ui/separator";
 import { Checkbox } from "@/components/ui/checkbox";
 import { DownloadAllDocuments } from "@/components/vault/download-all";
@@ -33,6 +34,12 @@ const SETTINGS_TABS = [
   { value: "ai", label: "AI Assistant", short: "AI", Icon: Sparkles },
   { value: "data", label: "Data", short: "Data", Icon: Database },
 ] as const;
+
+/** Links elsewhere can open a section directly: /settings?tab=security. */
+function tabFromAddress() {
+  const asked = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("tab");
+  return SETTINGS_TABS.find((t) => t.value === asked)?.value ?? "appearance";
+}
 
 export default function SettingsPage() {
   const { theme, setTheme } = useTheme();
@@ -131,7 +138,7 @@ export default function SettingsPage() {
       </div>
 
       <Tabs
-        defaultValue="appearance"
+        defaultValue={tabFromAddress()}
         onValueChange={() => {
           // On phones the section strip scrolls; keep the chosen section in view.
           requestAnimationFrame(() =>
@@ -337,18 +344,27 @@ function PrefRow({ title, description, children }: { title: string; description:
 interface AuthConfig {
   authPrimaryMethod: "pin" | "totp";
   pinEnabled: boolean;
+  pinIsDefault?: boolean;
   totpEnabled: boolean;
   webAuthnEnabled: boolean;
   webAuthnCredentials: Array<{ id: string; name: string; createdAt: string; lastUsedAt?: string }>;
 }
 
 function SecuritySettings() {
+  const { data: config } = useSWR<AuthConfig>("/api/auth/config");
   return (
     <div className="space-y-4">
-      <UnlockMethodCard />
-      <PinResetCard />
-      <AuthenticatorAppCard />
-      <SecurityKeysCard />
+      <PinCard />
+      {/* The other ways in are alternatives to the PIN, so they appear once there is one. */}
+      {config?.pinEnabled ? (
+        <>
+          <UnlockMethodCard />
+          <AuthenticatorAppCard />
+          <SecurityKeysCard />
+        </>
+      ) : config ? (
+        <p className="px-1 text-xs text-muted-foreground">With a PIN set, you can also unlock with an authenticator app or a security key.</p>
+      ) : null}
     </div>
   );
 }
@@ -731,32 +747,41 @@ function TradingChargesSettings() {
   );
 }
 
-function PinResetCard() {
+const PIN_LENGTH = 6;
+const digitsOnly = (value: string) => value.replace(/\D/g, "").slice(0, PIN_LENGTH);
+
+/** The app opens without a PIN until the owner sets one here. */
+function PinCard() {
+  const { data: config, mutate: mutateConfig } = useSWR<AuthConfig>("/api/auth/config");
   const [currentPin, setCurrentPin] = React.useState("");
   const [newPin, setNewPin] = React.useState("");
+  const [repeatPin, setRepeatPin] = React.useState("");
   const [saving, setSaving] = React.useState(false);
+  if (!config) return null;
 
-  const onReset = async () => {
-    if (currentPin.length !== 6 || newPin.length !== 6) {
-      toast.error("Both PINs must be exactly 6 digits");
-      return;
-    }
+  const locked = config.pinEnabled;
+  const mismatch = repeatPin.length === PIN_LENGTH && repeatPin !== newPin;
+  const ready = newPin.length === PIN_LENGTH && repeatPin === newPin && (!locked || currentPin.length === PIN_LENGTH);
+
+  const send = async (method: "POST" | "DELETE", body: unknown, done: string) => {
     setSaving(true);
     try {
       const res = await fetch("/api/auth/reset-pin", {
-        method: "POST",
+        method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ currentPin, newPin }),
+        body: JSON.stringify(body),
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err?.error?.message ?? "Failed");
+        throw new Error(err?.error?.message ?? "Couldn't save");
       }
-      toast.success("PIN updated");
+      toast.success(done);
       setCurrentPin("");
       setNewPin("");
+      setRepeatPin("");
+      mutateConfig();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to reset PIN");
+      toast.error(e instanceof Error ? e.message : "Couldn't save");
     } finally {
       setSaving(false);
     }
@@ -765,39 +790,79 @@ function PinResetCard() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Security PIN</CardTitle>
-        <CardDescription>Change the 6-digit PIN used to unlock the app. Default is 123456.</CardDescription>
+        <CardTitle className="text-sm">{locked ? "PIN is on" : "No PIN"}</CardTitle>
+        <CardDescription>
+          {locked
+            ? config.pinIsDefault
+              ? "You're still on 123456, the PIN every Finarc once started with. Pick your own."
+              : "Finarc asks for your 6-digit PIN before it opens."
+            : "Finarc opens straight away, for anyone who has its address. Set a PIN if it's online or shared."}
+        </CardDescription>
       </CardHeader>
-      <CardContent className="space-y-3">
-        <div className="grid gap-3 sm:grid-cols-2 max-w-md">
-          <div className="space-y-1">
-            <Label className="text-xs">Current PIN</Label>
-            <Input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="••••••"
-              value={currentPin}
-              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            />
+      <CardContent>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!ready || saving) return;
+            void send("POST", { currentPin, newPin }, locked ? "PIN changed" : "PIN is on. Other browsers are locked within 15 minutes.");
+          }}
+        >
+          <div className={cn("grid gap-3", locked ? "max-w-xl sm:grid-cols-3" : "max-w-md sm:grid-cols-2")}>
+            {locked ? <PinField label="Current PIN" value={currentPin} onChange={setCurrentPin} /> : null}
+            <PinField label="New PIN" value={newPin} onChange={setNewPin} fresh />
+            <PinField label="Repeat new PIN" value={repeatPin} onChange={setRepeatPin} fresh invalid={mismatch} />
           </div>
-          <div className="space-y-1">
-            <Label className="text-xs">New PIN</Label>
-            <Input
-              type="password"
-              inputMode="numeric"
-              maxLength={6}
-              placeholder="••••••"
-              value={newPin}
-              onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 6))}
-            />
+          {mismatch ? <p role="alert" className="text-xs text-destructive">The two PINs don&apos;t match.</p> : null}
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" disabled={saving || !ready}>{locked ? "Change PIN" : "Turn on PIN"}</Button>
+            {locked ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={saving || currentPin.length !== PIN_LENGTH}
+                onClick={() => send("DELETE", { currentPin }, "PIN is off")}
+              >
+                Turn off PIN
+              </Button>
+            ) : null}
           </div>
-        </div>
-        <Button onClick={onReset} disabled={saving || currentPin.length !== 6 || newPin.length !== 6}>
-          {saving ? "Updating..." : "Update PIN"}
-        </Button>
+          {locked ? <p className="text-xs text-muted-foreground">To turn it off, enter your current PIN first.</p> : null}
+        </form>
       </CardContent>
     </Card>
+  );
+}
+
+function PinField({
+  label,
+  value,
+  onChange,
+  fresh,
+  invalid,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  fresh?: boolean;
+  invalid?: boolean;
+}) {
+  const id = React.useId();
+  return (
+    <div className="space-y-1">
+      <Label htmlFor={id} className="text-xs">{label}</Label>
+      <Input
+        id={id}
+        type="password"
+        inputMode="numeric"
+        autoComplete={fresh ? "new-password" : "current-password"}
+        maxLength={PIN_LENGTH}
+        placeholder="••••••"
+        aria-invalid={invalid || undefined}
+        value={value}
+        onChange={(e) => onChange(digitsOnly(e.target.value))}
+      />
+    </div>
   );
 }
 

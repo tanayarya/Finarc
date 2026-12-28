@@ -1,9 +1,12 @@
 export const AUTH_SESSION_COOKIE = "finarc_session";
 
 const SESSION_TTL_SECONDS = 60 * 60 * 12;
+/** Without a PIN anyone gets a pass, so it is short: setting a PIN shuts every other browser out within this time. */
+const OPEN_TTL_SECONDS = 60 * 15;
 
 export interface AuthSession {
-  method: "pin" | "totp" | "webauthn";
+  /** "open" = the app has no PIN. */
+  method: "pin" | "totp" | "webauthn" | "open";
   iat: number;
   exp: number;
   nonce: string;
@@ -14,7 +17,7 @@ export async function createAuthSessionCookie(method: AuthSession["method"]) {
   const payload: AuthSession = {
     method,
     iat: now,
-    exp: now + SESSION_TTL_SECONDS,
+    exp: now + ttl(method),
     nonce: randomId(),
   };
   const encodedPayload = base64UrlEncode(JSON.stringify(payload));
@@ -33,20 +36,24 @@ export async function verifyAuthSessionCookie(cookie: string | undefined | null)
   try {
     const payload = JSON.parse(base64UrlDecode(encodedPayload)) as AuthSession;
     if (!payload.exp || payload.exp < Math.floor(Date.now() / 1000)) return null;
-    if (!["pin", "totp", "webauthn"].includes(payload.method)) return null;
+    if (!["pin", "totp", "webauthn", "open"].includes(payload.method)) return null;
     return payload;
   } catch {
     return null;
   }
 }
 
-export function authCookieOptions(req?: Request) {
+function ttl(method: AuthSession["method"]) {
+  return method === "open" ? OPEN_TTL_SECONDS : SESSION_TTL_SECONDS;
+}
+
+export function authCookieOptions(req?: Request, method: AuthSession["method"] = "pin") {
   return {
     httpOnly: true,
     secure: isSecureRequest(req),
     sameSite: "strict" as const,
     path: "/",
-    maxAge: SESSION_TTL_SECONDS,
+    maxAge: ttl(method),
   };
 }
 

@@ -8,6 +8,7 @@ import { Delete, KeyRound, Loader2 } from "lucide-react";
 import { Logo } from "@/components/kit/logo";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
+import { LockContext, useOpenPass } from "./app-lock";
 
 interface Props {
   children: React.ReactNode;
@@ -24,6 +25,8 @@ interface AuthConfig {
 
 export function PinGate({ children }: Props) {
   const [authenticated, setAuthenticated] = React.useState(false);
+  // No PIN is set, so there was nothing to unlock.
+  const [open, setOpen] = React.useState(false);
   const [pin, setPin] = React.useState("");
   const [totpCode, setTotpCode] = React.useState("");
   const [error, setError] = React.useState("");
@@ -40,6 +43,7 @@ export function PinGate({ children }: Props) {
         const sessionBody = await sessionRes.json().catch(() => ({}));
         if (sessionBody?.data?.authenticated) {
           sessionStorage.setItem(SESSION_KEY, "true");
+          setOpen(sessionBody.data.method === "open");
           setAuthenticated(true);
           return;
         }
@@ -57,6 +61,9 @@ export function PinGate({ children }: Props) {
 
     void checkSession();
   }, []);
+
+  // Someone set a PIN on another device: start again at the lock screen.
+  useOpenPass(authenticated && open, () => window.location.reload());
 
   const { mutate } = useSWRConfig();
   const markAuthenticated = React.useCallback(() => {
@@ -174,7 +181,7 @@ export function PinGate({ children }: Props) {
   }, []);
 
   if (checking) return null;
-  if (authenticated) return <>{children}</>;
+  if (authenticated) return <LockContext.Provider value={!open}>{children}</LockContext.Provider>;
 
   const value = useTotp ? totpCode : pin;
   const setValue = (next: string) => {

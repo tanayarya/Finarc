@@ -2,7 +2,6 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { motion, useReducedMotion } from "motion/react";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -10,13 +9,14 @@ import { Logo } from "@/components/kit/logo";
 import { cn } from "@/lib/utils";
 import { isNavActive, navItems, navSectionLabels, type NavItem, type NavSection } from "./nav-config";
 import { SidebarWallet } from "./sidebar-wallet";
+import { useNavTarget } from "./use-nav-target";
 
 const SIDEBAR_KEY = "finarc_sidebar";
 const SPRING = { type: "spring", stiffness: 520, damping: 40 } as const;
 const MAIN_SECTIONS: NavSection[] = ["overview", "money", "plan"];
 
 export function Sidebar() {
-  const pathname = usePathname();
+  const { current, go } = useNavTarget();
   const reduce = useReducedMotion();
   // Collapsed until the saved choice is read, so the server and first client
   // render agree; the width transition only switches on after that.
@@ -49,6 +49,7 @@ export function Sidebar() {
       <div className="flex h-16 shrink-0 items-center px-5">
         <Link
           href="/"
+          onClick={(e) => go(e, "/")}
           aria-label="Go to dashboard"
           className="relative flex h-10 items-center rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
@@ -103,8 +104,9 @@ export function Sidebar() {
                   <li key={item.href}>
                     <SidebarLink
                       item={item}
-                      active={isNavActive(pathname, item.href)}
+                      active={isNavActive(current, item.href)}
                       collapsed={collapsed}
+                      onGo={go}
                     />
                   </li>
                 ))}
@@ -120,7 +122,12 @@ export function Sidebar() {
       <div className={cn("relative shrink-0 px-5 pb-5", collapsed ? "pt-11" : "pt-1")}>
         <div className={cn(!collapsed && "pr-11")}>
           {settings ? (
-            <SidebarLink item={settings} active={isNavActive(pathname, settings.href)} collapsed={collapsed} />
+            <SidebarLink
+              item={settings}
+              active={isNavActive(current, settings.href)}
+              collapsed={collapsed}
+              onGo={go}
+            />
           ) : null}
         </div>
         <Tooltip>
@@ -147,11 +154,22 @@ export function Sidebar() {
   );
 }
 
-function SidebarLink({ item, active, collapsed }: { item: NavItem; active: boolean; collapsed: boolean }) {
+function SidebarLink({
+  item,
+  active,
+  collapsed,
+  onGo,
+}: {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+  onGo: (event: React.MouseEvent, href: string) => void;
+}) {
   const Icon = item.icon;
   const link = (
     <Link
       href={item.href}
+      onClick={(e) => onGo(e, item.href)}
       aria-current={active ? "page" : undefined}
       aria-label={collapsed ? item.label : undefined}
       className={cn(

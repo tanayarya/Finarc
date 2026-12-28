@@ -1,5 +1,7 @@
+import type { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { handleError } from "@/lib/api";
+import { refuseOpenPass } from "@/lib/services/app-lock";
 import { vaultEncryptionKeyId } from "@/lib/services/document-vault";
 
 export const dynamic = "force-dynamic";
@@ -7,8 +9,11 @@ export const dynamic = "force-dynamic";
 const BACKUP_VERSION = 3;
 const BACKUP_FORMAT = "finarc.backup";
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     const [accounts, categories, transactions, recurringRules, budgets, holdings, trades, settings, vaultDocuments] =
       await Promise.all([
         prisma.account.findMany(),

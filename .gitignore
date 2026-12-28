@@ -15,3 +15,9 @@ prisma/migrations/dev.db*
 # Local database backups (never commit)
 backups/
 .smoke-shots/
+
+# Working files that don't belong in the repository
+output/
+smoke-test-data/
+*.dump
+.kiro/

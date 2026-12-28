@@ -1,10 +1,15 @@
+import type { NextRequest } from "next/server";
+import { refuseOpenPass } from "@/lib/services/app-lock";
 import { ok, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
 
 export const dynamic = "force-dynamic";
 
-export async function POST() {
+export async function POST(req: NextRequest) {
   try {
+    const refused = await refuseOpenPass(req);
+    if (refused) return refused;
+
     await prisma.$transaction(async (tx) => {
       // Delete in strict dependency order
       await tx.vaultDocument.deleteMany();
