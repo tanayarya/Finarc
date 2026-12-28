@@ -99,3 +99,9 @@ export function splitAmounts(text: string): Array<{ text: string; amount: boolea
     .map((part, i) => ({ text: part, amount: i % 2 === 1 }))
     .filter((part) => part.text !== "");
 }
+
+/** True when every line of a written list is already on a card below it. */
+export function rowsCovered(rows: ReplyParts["rows"], names: string[]): boolean {
+  const known = new Set(names.map((name) => name.trim().toLowerCase()));
+  return rows.length > 0 && rows.every((row) => known.has(row.label.toLowerCase()));
+}

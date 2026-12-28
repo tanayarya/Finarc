@@ -583,12 +583,12 @@
 }
 
 /* The assistant's blink: two quick ones, then a long look. */
-.robot-blink {
+.mascot-blink {
   transform-box: fill-box;
   transform-origin: center;
-  animation: robot-blink 5.2s infinite;
+  animation: mascot-blink 5.2s infinite;
 }
-@keyframes robot-blink {
+@keyframes mascot-blink {
   0%,
   90%,
   94%,
@@ -601,7 +601,24 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .robot-blink {
+  .mascot-blink {
     animation: none;
   }
+}
+
+/* A letter that shows as a number until it settles. It keeps the letter's own width. */
+.jumble {
+  position: relative;
+  -webkit-text-fill-color: transparent;
+}
+.jumble::after {
+  content: attr(data-digit);
+  position: absolute;
+  inset: 0;
+  font-size: 0.82em;
+  line-height: inherit;
+  display: grid;
+  place-items: center;
+  -webkit-text-fill-color: currentColor;
+  opacity: 0.55;
 }

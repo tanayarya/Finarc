@@ -208,9 +208,13 @@ function CashFlow({ data }: CardProps) {
   );
 }
 
+function bySpending(data: DashboardData) {
+  return [...data.categoryBreakdown].sort((a, b) => b.amount - a.amount);
+}
+
 function Spending({ data }: CardProps) {
   const money = useMoney();
-  const sorted = [...data.categoryBreakdown].sort((a, b) => b.amount - a.amount);
+  const sorted = bySpending(data);
   const total = sorted.reduce((sum, c) => sum + c.amount, 0);
   const parts = sorted
     .slice(0, 4)
@@ -242,9 +246,13 @@ function Spending({ data }: CardProps) {
   );
 }
 
+function topBudgets(data: DashboardData) {
+  return [...data.budgets].sort((a, b) => b.usage - a.usage).slice(0, 4);
+}
+
 function Budgets({ data }: CardProps) {
   const money = useMoney();
-  const sorted = [...data.budgets].sort((a, b) => b.usage - a.usage).slice(0, 4);
+  const sorted = topBudgets(data);
   return (
     <div className="space-y-3.5">
       {sorted.map((b, i) => {
@@ -374,12 +382,16 @@ function CreditCards({ data }: CardProps) {
   );
 }
 
-function Accounts({ data }: CardProps) {
-  const money = useMoney();
-  const sorted = data.accountDistribution
+function topAccounts(data: DashboardData) {
+  return data.accountDistribution
     .filter((a) => a.amount > 0)
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5);
+}
+
+function Accounts({ data }: CardProps) {
+  const money = useMoney();
+  const sorted = topAccounts(data);
   const top = sorted[0]?.amount || 1;
   return (
     <div className="space-y-3">
@@ -440,4 +452,17 @@ function Investments({ data }: CardProps) {
       </div>
     </div>
   );
+}
+
+/** The names a card lists, so the same list isn't also written out above it. */
+export function namesOnCard(kind: AICard, data: DashboardData): string[] {
+  if (kind === "cards") return creditCards(data).map((c) => c.name);
+  if (kind === "upcoming") return comingUp(data).map((item) => item.name);
+  if (kind === "budgets") return topBudgets(data).map((b) => b.name);
+  if (kind === "accounts") return topAccounts(data).map((a) => a.name);
+  if (kind === "spending")
+    return bySpending(data)
+      .slice(0, 4)
+      .map((c) => c.name);
+  return [];
 }

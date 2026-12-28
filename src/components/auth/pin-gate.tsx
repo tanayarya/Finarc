@@ -210,7 +210,7 @@ export function PinGate({ children }: Props) {
       }}
       className="relative flex min-h-dvh flex-col bg-background px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="flex justify-center pt-4 md:pt-8">
-        <Logo className="h-8 md:h-9" />
+        <Logo className="h-[22px] md:h-[25px]" />
       </header>
 
       <form

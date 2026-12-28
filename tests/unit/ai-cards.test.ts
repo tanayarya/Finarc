@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { cardsForQuestion, readReply, shapeReply, splitAmounts } from "@/lib/ai-cards";
+import { cardsForQuestion, readReply, rowsCovered, shapeReply, splitAmounts } from "@/lib/ai-cards";
 
 describe("Assistant answers", () => {
   test("the SHOW line picks the cards and never reaches the reader", () => {
@@ -44,5 +44,15 @@ describe("Assistant answers", () => {
     const parts = splitAmounts(text);
     assert.deepEqual(parts.filter((p) => p.amount).map((p) => p.text), ["4.5%", "₹1,10,000.63", "$2.5K", "INR 300"]);
     assert.equal(parts.map((p) => p.text).join(""), text);
+  });
+
+  test("a written list is dropped only when the card shows every line of it", () => {
+    const rows = [
+      { label: "HSBC Platinum", value: "₹11,002" },
+      { label: "SBI Cashback", value: "₹2,630" },
+    ];
+    assert.equal(rowsCovered(rows, ["SBI Cashback", "hsbc platinum", "BOB"]), true);
+    assert.equal(rowsCovered(rows, ["SBI Cashback"]), false);
+    assert.equal(rowsCovered([], ["SBI Cashback"]), false);
   });
 });
