@@ -209,22 +209,18 @@ export function PinGate({ children }: Props) {
         }
       }}
       className="relative flex min-h-dvh flex-col bg-background px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
-      {/* A soft brand glow behind the lock, nothing else on screen. */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-[45dvh] bg-[radial-gradient(60%_70%_at_50%_0%,hsl(var(--brand)/0.14),transparent_70%)]"
-      />
+      <header className="flex justify-center pt-4 md:pt-8">
+        <Logo className="h-8 md:h-9" />
+      </header>
 
       <form
         onSubmit={useTotp ? onTotpSubmit : onSubmit}
-        className="relative mx-auto flex w-full max-w-[320px] flex-1 flex-col items-center justify-center"
+        className="relative mx-auto flex w-full max-w-[384px] flex-1 flex-col items-center justify-center md:pb-24"
       >
-        <Logo className="h-8" />
-
-        <h1 className="mt-10 text-[22px] font-semibold tracking-[-0.02em]">
+        <h1 className="text-[26px] font-semibold tracking-[-0.03em] md:text-[32px]">
           {useTotp ? "Authenticator code" : "Enter your PIN"}
         </h1>
-        <p className="mt-1.5 text-center text-sm text-muted-foreground">
+        <p className="mt-1.5 text-center text-sm text-muted-foreground md:text-[15px]">
           {useTotp ? "Open your authenticator app for the 6-digit code." : "Unlock to see your finances."}
         </p>
 
@@ -245,63 +241,76 @@ export function PinGate({ children }: Props) {
           readOnly={!finePointer}
           aria-invalid={Boolean(error)}
           aria-describedby="unlock-status"
-          className="peer sr-only"
+          // Digits only go on the end, so the cursor stays there (Tab would select them all).
+          onSelect={(e) => {
+            const { value: text, selectionStart } = e.currentTarget;
+            if (selectionStart !== text.length) e.currentTarget.setSelectionRange(text.length, text.length);
+          }}
+          onBlur={(e) => {
+            // The only field on the page, so it keeps the cursor. Moving to the
+            // security key button, or to the browser itself, still works.
+            if (!finePointer || e.relatedTarget) return;
+            requestAnimationFrame(() => {
+              if (document.hasFocus()) inputRef.current?.focus();
+            });
+          }}
+          className="sr-only"
         />
 
-        <motion.button
-          type="button"
+        {/* Six boxes drawn over that field. The next one to fill is always lit. */}
+        <motion.div
           animate={shake}
           onClick={() => inputRef.current?.focus()}
-          tabIndex={-1}
           aria-hidden
-          className="mt-9 flex items-center gap-3.5 rounded-full px-4 py-3 outline-none peer-focus-visible:ring-2 peer-focus-visible:ring-ring"
+          className="mt-9 flex w-full justify-center gap-2 md:mt-10 md:gap-2.5"
         >
           {Array.from({ length: 6 }).map((_, i) => {
             const filled = i < value.length;
-            return useTotp ? (
+            const current = i === value.length && !loading;
+            return (
               <span
                 key={i}
                 className={cn(
-                  "grid h-11 w-9 place-items-center rounded-xl text-lg font-semibold tabular-nums ring-1 transition-colors",
-                  error ? "ring-destructive/60" : filled ? "ring-foreground/30" : "ring-border",
-                  i === value.length && !error && "ring-2 ring-foreground/50",
+                  "grid h-14 min-w-0 max-w-[52px] flex-1 place-items-center rounded-2xl bg-card transition-[box-shadow,background-color] duration-150 md:h-16 md:max-w-[56px]",
+                  error
+                    ? "ring-1 ring-destructive/50"
+                    : current
+                      ? "shadow-float ring-2 ring-foreground"
+                      : "ring-1 ring-border",
                 )}
               >
-                {value[i] ?? ""}
+                {filled ? (
+                  useTotp ? (
+                    <span className="text-xl font-semibold tabular-nums">{value[i]}</span>
+                  ) : (
+                    <motion.span
+                      initial={{ scale: 0.4 }}
+                      animate={{ scale: 1 }}
+                      transition={{ type: "spring", stiffness: 600, damping: 22 }}
+                      className={cn("h-3 w-3 rounded-full bg-foreground", loading && "animate-pulse")}
+                    />
+                  )
+                ) : current ? (
+                  <span className="caret-blink h-6 w-0.5 rounded-full bg-foreground" />
+                ) : null}
               </span>
-            ) : (
-              <motion.span
-                key={i}
-                animate={{ scale: filled ? 1 : 0.86 }}
-                transition={{ type: "spring", stiffness: 600, damping: 24 }}
-                className={cn(
-                  "h-3.5 w-3.5 rounded-full transition-colors duration-150",
-                  error
-                    ? "bg-destructive"
-                    : filled
-                      ? cn("bg-foreground", loading && "animate-pulse")
-                      : "bg-foreground/[0.12]",
-                )}
-              />
             );
           })}
-        </motion.button>
+        </motion.div>
 
-        <p id="unlock-status" role="status" className="mt-3 h-5 text-center text-sm">
+        <p id="unlock-status" role="status" className="mt-4 h-5 text-center text-sm">
           {error ? (
             <span className="text-destructive">{error}</span>
           ) : loading ? (
             <span className="inline-flex items-center gap-1.5 text-muted-foreground">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Checking…
             </span>
-          ) : finePointer ? (
-            <span className="text-muted-foreground/70">Type to unlock</span>
           ) : null}
         </p>
 
         {/* Touch keypad. Desktop types into the field above. */}
         <div
-          className={cn("mt-6 grid w-full grid-cols-3 gap-x-6 gap-y-3.5 px-2", finePointer && "hidden")}
+          className={cn("mt-5 grid w-full max-w-[320px] grid-cols-3 gap-x-6 gap-y-3.5 px-2", finePointer && "hidden")}
           role="group"
           aria-label="Keypad"
         >

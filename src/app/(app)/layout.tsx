@@ -2,7 +2,7 @@ import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/topbar";
 import { MobileBottomNav } from "@/components/layout/mobile-bottom-nav";
 import { PinGate } from "@/components/auth/pin-gate";
-import { AIChatPopup } from "@/components/ai/chat-popup";
+import { Assistant } from "@/components/ai/assistant";
 import { CommandPalette } from "@/components/layout/command-palette";
 
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -30,7 +30,7 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           />
         </div>
       </div>
-      <AIChatPopup />
+      <Assistant />
       <CommandPalette />
     </PinGate>
   );

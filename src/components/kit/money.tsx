@@ -13,6 +13,8 @@ import { useIsomorphicLayoutEffect } from "./hooks";
 /* ── Privacy: hide every amount on the page behind dots ─────────────────── */
 
 const PRIVACY_KEY = "finarc:hide-amounts";
+/** Tells the other providers on screen (page, sidebar, assistant) that one was toggled. */
+const PRIVACY_EVENT = "finarc:hide-amounts-change";
 const PrivacyContext = React.createContext<{ hidden: boolean; toggle: () => void }>({
   hidden: false,
   toggle: () => {},
@@ -27,19 +29,21 @@ export function PrivacyProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // Storage can be unavailable (private mode); amounts stay visible.
     }
+    const sync = (event: Event) => setHidden((event as CustomEvent<boolean>).detail);
+    window.addEventListener(PRIVACY_EVENT, sync);
+    return () => window.removeEventListener(PRIVACY_EVENT, sync);
   }, []);
 
   const toggle = React.useCallback(() => {
-    setHidden((current) => {
-      const next = !current;
-      try {
-        window.localStorage.setItem(PRIVACY_KEY, next ? "1" : "0");
-      } catch {
-        // ignore
-      }
-      return next;
-    });
-  }, []);
+    const next = !hidden;
+    try {
+      window.localStorage.setItem(PRIVACY_KEY, next ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    setHidden(next);
+    window.dispatchEvent(new CustomEvent(PRIVACY_EVENT, { detail: next }));
+  }, [hidden]);
 
   const value = React.useMemo(() => ({ hidden, toggle }), [hidden, toggle]);
   return <PrivacyContext.Provider value={value}>{children}</PrivacyContext.Provider>;

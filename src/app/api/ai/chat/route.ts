@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { totalsForRange } from "@/lib/finance/analytics";
 import { computeAllBalances } from "@/lib/finance/balances";
 import { rangeForKind } from "@/lib/finance/dates";
+import { CARD_RULE, readReply } from "@/lib/ai-cards";
 import { cloudChat, cloudModel, getAISettings, PROVIDER_NAME } from "@/lib/services/ai";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export async function POST(req: NextRequest) {
     // Build financial context
     const context = await buildContext(settings.shareDetails);
 
-    const systemPrompt = `You are Finarc AI, a personal finance assistant. Rules:\n- Keep responses SHORT (max 4-5 lines)\n- Use plain text only, no markdown, no **, no #, no bullet points\n- Give direct numbers and facts\n- Don't explain what you can't do, just answer what you can\n- Format amounts clearly with currency\n- Never say "based on the data provided" or similar filler\n- Be direct and precise like a financial dashboard\n\nUser's financial data:\n${context}`;
+    const systemPrompt = `You are Finarc AI, a personal finance assistant. Rules:\n- Keep responses SHORT (max 4-5 lines)\n- Use plain text only, no markdown, no **, no #, no bullet points\n- Give direct numbers and facts\n- Don't explain what you can't do, just answer what you can\n- Format amounts clearly with currency\n- Never say "based on the data provided" or similar filler\n- Be direct and precise like a financial dashboard\n- Start with one short sentence that answers the question\n- When you list several items, put each on its own line as Name: amount\n${CARD_RULE}\n\nUser's financial data:\n${context}`;
 
     const reply = cloud
       ? await cloudChat(
@@ -31,11 +32,11 @@ export async function POST(req: NextRequest) {
             { role: "system", content: systemPrompt },
             { role: "user", content: message },
           ],
-          { maxTokens: 300, temperature: 0.7 },
+          { maxTokens: 340, temperature: 0.7 },
         )
       : await callOllama(settings.ollamaUrl, settings.models.ollama, systemPrompt, message);
 
-    return ok({ reply: reply || "No response" });
+    return ok(readReply(reply || "No response", message));
   } catch (e) {
     return handleError(e);
   }
@@ -46,7 +47,9 @@ async function buildContext(shareDetails: boolean): Promise<string> {
   const budgets = await prisma.budget.findMany({ where: { archived: false }, include: { category: true } });
   const holdings = await prisma.holding.findMany({ where: { archived: false } });
 
-  let ctx = "";
+  const currency = await prisma.appSetting.findUnique({ where: { key: "currency" } });
+
+  let ctx = currency?.value ? `CURRENCY: ${currency.value}\n` : "";
 
   // Account summaries
   ctx += "ACCOUNTS:\n";

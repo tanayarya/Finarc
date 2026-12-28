@@ -217,6 +217,7 @@
      utility so it takes breakpoints: md:shell-dark. */
   .shell-dark {
     color-scheme: dark;
+    --wallet-front: 240 5% 22%;
     --canvas: var(--shell);
     --background: 240 4% 6.5%;
     --foreground: 0 0% 97%;
@@ -524,6 +525,7 @@
    item use a slightly deeper grey so they still read on the light shell. */
 .dark .shell-dark {
   color-scheme: light;
+  --wallet-front: 240 5% 13%;
   --brand: 229 91% 61%;
   --canvas: var(--shell);
   --background: 0 0% 100%;
@@ -562,5 +564,44 @@
     --border: 0 0% 90%;
     --input: 0 0% 88%;
     color: hsl(var(--foreground));
+  }
+}
+
+/* The lock screen's cursor. */
+.caret-blink {
+  animation: caret-blink 1.1s steps(1) infinite;
+}
+@keyframes caret-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .caret-blink {
+    animation: none;
+  }
+}
+
+/* The assistant's blink: two quick ones, then a long look. */
+.robot-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: robot-blink 5.2s infinite;
+}
+@keyframes robot-blink {
+  0%,
+  90%,
+  94%,
+  100% {
+    transform: scaleY(1);
+  }
+  92%,
+  96% {
+    transform: scaleY(0.08);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-blink {
+    animation: none;
   }
 }

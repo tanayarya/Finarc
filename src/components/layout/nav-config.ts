@@ -1,7 +1,7 @@
 import {
   LayoutDashboard,
   Wallet,
-  ArrowLeftRight,
+  ReceiptText,
   PieChart,
   ChartNoAxesCombined,
   FileBarChart,
@@ -33,7 +33,7 @@ export const navSectionLabels: Record<NavSection, string> = {
 export const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard, section: "overview" },
   { href: "/accounts", label: "Accounts", icon: Wallet, section: "money" },
-  { href: "/transactions", label: "Transactions", icon: ArrowLeftRight, section: "money" },
+  { href: "/transactions", label: "Transactions", icon: ReceiptText, section: "money" },
   { href: "/recurring", label: "Recurring", icon: Repeat, section: "money" },
   { href: "/budgets", label: "Budgets", icon: PieChart, section: "plan" },
   { href: "/investments", label: "Investments", icon: ChartNoAxesCombined, section: "plan" },

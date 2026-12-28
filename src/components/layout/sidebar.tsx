@@ -9,6 +9,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Logo } from "@/components/kit/logo";
 import { cn } from "@/lib/utils";
 import { isNavActive, navItems, navSectionLabels, type NavItem, type NavSection } from "./nav-config";
+import { SidebarWallet } from "./sidebar-wallet";
 
 const SIDEBAR_KEY = "finarc_sidebar";
 const SPRING = { type: "spring", stiffness: 520, damping: 40 } as const;
@@ -112,6 +113,8 @@ export function Sidebar() {
           );
         })}
       </nav>
+
+      {collapsed ? null : <SidebarWallet />}
 
       {/* Footer: Settings stays put; the toggle sits beside it, or above it when collapsed. */}
       <div className={cn("relative shrink-0 px-5 pb-5", collapsed ? "pt-11" : "pt-1")}>
