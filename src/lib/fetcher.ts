@@ -8,10 +8,19 @@ export class ApiError extends Error {
   }
 }
 
+export interface LockConfig {
+  authPrimaryMethod: "pin" | "totp";
+  pinEnabled: boolean;
+  totpEnabled: boolean;
+  webAuthnEnabled: boolean;
+}
+
 interface Session {
   authenticated: boolean;
   /** "open" when the app has no PIN. */
   method: string | null;
+  /** When locked: which ways in there are. */
+  lock?: LockConfig | null;
 }
 
 let opening: Promise<Session | null> | null = null;
@@ -27,6 +36,11 @@ export function openingSession(): Promise<Session | null> {
     .then((body) => (body?.data as Session | undefined) ?? null)
     .catch(() => null);
   return opening;
+}
+
+/** The lock screen was passed: requests go out from here on. */
+export function sessionUnlocked() {
+  opening = Promise.resolve({ authenticated: true, method: null });
 }
 
 let renewing: Promise<boolean> | null = null;
@@ -52,7 +66,11 @@ export async function fetcher<T = unknown>(input: string, init?: RequestInit): P
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
       ...init,
     });
-  if (!input.startsWith("/api/auth/")) await openingSession();
+  if (!input.startsWith("/api/auth/")) {
+    const session = await openingSession();
+    // Locked: it would only be refused. Everything is asked for again once it is unlocked.
+    if (session && !session.authenticated) throw new ApiError("Authentication required", 401);
+  }
   let res = await send();
   // The pass ran out, say after the laptop slept. The request never reached the app, so it is safe to repeat.
   if (res.status === 401 && !input.startsWith("/api/auth/") && (await renewSession())) res = await send();

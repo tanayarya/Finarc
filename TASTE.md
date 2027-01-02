@@ -65,6 +65,7 @@ The most useful section in this file. These are things that were really built an
 |---|---|---|
 | Three coloured pills with a warning icon | Loud, generic, wasted a wide row | Never use a caution triangle or tinted pills for everyday status. Draw the fact instead. |
 | Alerts as a full-width band | Looked fine but took the best place on the dashboard | Even good-looking things must earn their space. It became a small deck beside the greeting, with a way to dismiss each one. |
+| The alert deck beside the greeting, on phones, with a "Show hidden" link | "I don't want that" | The top of a phone screen stays clean. Alerts are whole sentences under the net worth card, and a dismissed one is simply gone. |
 | Several "Growing habits" charts: grids, many small lines, bars | Hard to read, or busy without an answer | If it needs explaining, start again. |
 | A first mascot set: four flat characters with pupils, smiles and small details | "Very poor." Childish, clip-art feeling | Fewer features. No pupils, no mouth, no outlines. Volume and light do the work. |
 | The black mascot, first version | "Slightly looks like a frog" | Wide-set eyes, a squat body and splayed feet read as an animal. Taller, eyes closer together, feet tucked in. |
@@ -196,11 +197,12 @@ The owner cares about these more than anything else on screen.
 **Desktop**
 - Sidebar, slim top bar, one rounded page panel. Search sits at the left edge of the panel, actions on the right.
 - The collapsed sidebar shows only the arcs from the logo, exactly as drawn.
-- The top of the dashboard is the most valuable place in the app. Only the greeting, a small alert deck and the period switch live there.
+- The top of the dashboard is the most valuable place in the app. Only the greeting, a small alert deck and the period switch live there. On phones, only the greeting and the period switch.
 
 **Phone**
 - Designed for the phone, not shrunk to it. Bottom tab bar with a round add button, large touch targets, sheets from the bottom, content clear of the home indicator.
 - No sideways scrolling of the page, ever.
+- Nothing opens because a finger landed on it. Menus and rows wait for a tap, so a scroll can start anywhere.
 - Haptics are subtle and Android only.
 
 **Login**
@@ -211,7 +213,7 @@ The owner cares about these more than anything else on screen.
 - The logo files were drawn by the owner. **Use them exactly as they are.** Never redraw, thicken, recolour or "fix" them.
 - `public/logo-black.svg` and `logo-white.svg` are the full logo. `mark-black.svg` and `mark-white.svg` are the arcs alone.
 - Align the logo by its visible edge, not by its file box. The F sits on the same vertical line as the menu icons.
-- Phone and home-screen icons are approved. Leave them.
+- Phone and home-screen icons are approved. Leave them. The iPhone one is the owner's own picture.
 
 ## 16. References
 

@@ -5,8 +5,55 @@ import * as DropdownMenuPrimitive from "@radix-ui/react-dropdown-menu";
 import { Check, ChevronRight, Circle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-const DropdownMenu = DropdownMenuPrimitive.Root;
-const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
+const OpenMenu = React.createContext<() => void>(() => {});
+
+function DropdownMenu({
+  open,
+  defaultOpen = false,
+  onOpenChange,
+  ...props
+}: React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Root>) {
+  const [own, setOwn] = React.useState(defaultOpen);
+  const change = (next: boolean) => {
+    setOwn(next);
+    onOpenChange?.(next);
+  };
+  return (
+    <OpenMenu.Provider value={() => change(true)}>
+      <DropdownMenuPrimitive.Root open={open ?? own} onOpenChange={change} {...props} />
+    </OpenMenu.Provider>
+  );
+}
+
+/**
+ * Opens on a tap. The original opens the moment a finger touches it, so starting
+ * a scroll on one opened the menu, and an open menu locks the page.
+ */
+const DropdownMenuTrigger = React.forwardRef<
+  React.ElementRef<typeof DropdownMenuPrimitive.Trigger>,
+  React.ComponentPropsWithoutRef<typeof DropdownMenuPrimitive.Trigger>
+>(({ onPointerDown, onClick, ...props }, ref) => {
+  const open = React.useContext(OpenMenu);
+  const touched = React.useRef(false);
+  return (
+    <DropdownMenuPrimitive.Trigger
+      ref={ref}
+      onPointerDown={(e) => {
+        onPointerDown?.(e);
+        touched.current = e.pointerType !== "mouse";
+        if (touched.current) e.preventDefault();
+      }}
+      onClick={(e) => {
+        onClick?.(e);
+        // A click only follows a touch that didn't turn into a scroll.
+        if (touched.current && !e.defaultPrevented) open();
+        touched.current = false;
+      }}
+      {...props}
+    />
+  );
+});
+DropdownMenuTrigger.displayName = DropdownMenuPrimitive.Trigger.displayName;
 const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 const DropdownMenuPortal = DropdownMenuPrimitive.Portal;
 const DropdownMenuSub = DropdownMenuPrimitive.Sub;

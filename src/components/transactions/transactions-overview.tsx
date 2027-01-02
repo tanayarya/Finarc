@@ -10,28 +10,23 @@ import {
   ArrowUpRight,
   CreditCard,
   Landmark,
-  MoreHorizontal,
   Pencil,
   PieChart,
   Trash2,
   TrendingUp,
 } from "lucide-react";
 import type { TransactionRow as TxRow } from "@/hooks/use-data";
+import { TransactionActions } from "@/components/transactions/transaction-actions";
 import { labelFor } from "@/components/transactions/transaction-row";
 import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
+import { Hint } from "@/components/kit/hint";
 import { Segmented } from "@/components/kit/segmented";
 import { RaceLines } from "@/components/charts/race-lines";
 import { ColumnBars } from "@/components/charts/column-bars";
 import { Meter } from "@/components/charts/meter";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   eachFinanceDay,
   eachFinanceMonth,
@@ -276,7 +271,10 @@ export function FlowRaceCard({ summary, className }: { summary: TransactionSumma
                 ) : null}
               </>
             ) : hasFlow ? (
-              "The shaded gap is what you kept. Hover or use arrow keys to read a day."
+              <Hint
+                hover="The shaded gap is what you kept. Hover or use arrow keys to read a day."
+                touch="The shaded gap is what you kept. Slide across to read a day."
+              />
             ) : null}
           </motion.p>
         </AnimatePresence>
@@ -377,6 +375,22 @@ export function WhereItWentCard({ summary, className }: { summary: TransactionSu
   const activeDay = active ? WEEKDAYS.indexOf(active) : -1;
   const shownDay = activeDay >= 0 ? activeDay : peakIndex;
 
+  const groupBy = (
+    <Segmented
+      size="sm"
+      label="Group spending by"
+      value={view}
+      onChange={(v) => {
+        setView(v);
+        setActive(null);
+      }}
+      options={[
+        { value: "categories", label: "Category" },
+        { value: "weekdays", label: "Weekday" },
+      ]}
+    />
+  );
+
   return (
     <WidgetCard index={1} label="Where it went" className={className}>
       <WidgetHeader
@@ -384,22 +398,9 @@ export function WhereItWentCard({ summary, className }: { summary: TransactionSu
         tint="pink"
         title="Where it went"
         subtitle={`Spending · ${summary.periodLabel}`}
-        action={
-          <Segmented
-            size="sm"
-            label="Group spending by"
-            value={view}
-            onChange={(v) => {
-              setView(v);
-              setActive(null);
-            }}
-            options={[
-              { value: "categories", label: "Category" },
-              { value: "weekdays", label: "Weekday" },
-            ]}
-          />
-        }
+        action={<span className="hidden @[360px]:block">{groupBy}</span>}
       />
+      <div className="mt-4 @[360px]:hidden">{groupBy}</div>
 
       {summary.isLoading ? (
         <div className="shimmer mt-5 h-[240px] rounded-2xl" />
@@ -546,6 +547,12 @@ export function TransactionList({
   onDelete: (tx: TxRow) => void;
 }) {
   const money = useMoney();
+  const [acting, setActing] = React.useState<TxRow | null>(null);
+  // The same functions for good, so adding rows below doesn't draw the ones above again.
+  const latest = React.useRef({ onEdit, onDelete });
+  latest.current = { onEdit, onDelete };
+  const edit = React.useCallback((tx: TxRow) => latest.current.onEdit(tx), []);
+  const remove = React.useCallback((tx: TxRow) => latest.current.onDelete(tx), []);
   const groups = React.useMemo(() => {
     const out: Array<{ key: string; date: Date; items: TxRow[]; net: number }> = [];
     for (const tx of items) {
@@ -581,7 +588,8 @@ export function TransactionList({
       <div className="space-y-4">
         {groups.map((group, gi) => (
           <section key={group.key} aria-label={dayHeading(group.key, group.date)}>
-            <div className="sticky top-[env(safe-area-inset-top)] z-[1] flex items-center gap-3 bg-card/95 px-3 py-1.5 backdrop-blur md:top-0">
+            {/* Solid on phones: a blur behind every heading is what makes a long list stutter. */}
+            <div className="sticky top-[env(safe-area-inset-top)] z-[1] flex items-center gap-3 bg-card px-3 py-1.5 md:top-0 md:bg-card/95 md:backdrop-blur">
               <h4 className="text-xs font-semibold">{dayHeading(group.key, group.date)}</h4>
               <span className="h-px flex-1 bg-border" aria-hidden />
               {group.net !== 0 ? (
@@ -604,25 +612,44 @@ export function TransactionList({
                   index={gi * 3 + i}
                   balance={runningBalances?.[tx.id] ?? null}
                   showBalance={!!runningBalances}
-                  onEdit={onEdit}
-                  onDelete={onDelete}
+                  onEdit={edit}
+                  onDelete={remove}
+                  onAct={setActing}
                 />
               ))}
             </ul>
           </section>
         ))}
       </div>
+      <TransactionActions
+        tx={acting}
+        title={acting ? titleOf(acting) : ""}
+        onClose={() => setActing(null)}
+        onEdit={edit}
+        onDelete={remove}
+      />
     </div>
   );
 }
 
-function TxItem({
+const categoryOf = (tx: TxRow) => (tx.trade ? (tx.trade.holding?.name ?? "Investment") : (tx.category?.name ?? null));
+
+function titleOf(tx: TxRow) {
+  const category = categoryOf(tx);
+  return tx.description || (category && !tx.trade ? category : labelFor(tx));
+}
+
+/** Rows that arrive one after the other when the page opens. Later ones are simply there. */
+const ENTERING = 14;
+
+const TxItem = React.memo(function TxItem({
   tx,
   index,
   balance,
   showBalance,
   onEdit,
   onDelete,
+  onAct,
 }: {
   tx: TxRow;
   index: number;
@@ -630,6 +657,8 @@ function TxItem({
   showBalance: boolean;
   onEdit: (tx: TxRow) => void;
   onDelete: (tx: TxRow) => void;
+  /** Tapped, where there is no room for buttons. */
+  onAct: (tx: TxRow) => void;
 }) {
   const money = useMoney();
   // A row saved a moment ago glows once as it arrives.
@@ -649,17 +678,17 @@ function TxItem({
     tx.type === "INCOME" || tx.type === "EXPENSE"
       ? (tx.account?.name ?? "—")
       : `${tx.fromAccount?.name ?? "?"} → ${tx.toAccount?.name ?? "?"}`;
-  const categoryLabel = invest ? (tx.trade?.holding?.name ?? "Investment") : (tx.category?.name ?? null);
+  const categoryLabel = categoryOf(tx);
   const label = labelFor(tx);
-  const title = tx.description || (categoryLabel && !invest ? categoryLabel : label);
+  const title = titleOf(tx);
 
   return (
     <motion.li
-      initial={{ opacity: 0, y: 6 }}
+      initial={index < ENTERING ? { opacity: 0, y: 6 } : false}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 320, damping: 30, delay: Math.min(index, 14) * 0.02 }}
+      transition={{ type: "spring", stiffness: 320, damping: 30, delay: Math.min(index, ENTERING) * 0.02 }}
       className={cn(
-        // Phones: icon, text and amount only; the whole row opens the actions menu.
+        // Phones: icon, text and amount only; the whole row opens the actions.
         "group relative grid grid-cols-[2.25rem_minmax(0,1fr)_auto] items-center gap-3 rounded-2xl px-2 py-2.5 transition-colors hover:bg-muted max-lg:active:bg-muted sm:px-3 lg:grid-cols-[2.25rem_minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_10rem_4.5rem]",
         fresh && "fresh-flash",
       )}
@@ -708,7 +737,7 @@ function TxItem({
         ) : null}
       </div>
 
-      {/* Actions: inline on desktop (shown on hover or focus), a menu on phones. */}
+      {/* Actions: inline on desktop (shown on hover or focus), a sheet on phones. */}
       <div className="flex justify-end max-lg:contents">
         <div className="hidden gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100 lg:flex">
           <Button
@@ -730,27 +759,15 @@ function TxItem({
             <Trash2 className="h-4 w-4" />
           </Button>
         </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute inset-0 h-auto w-auto rounded-2xl hover:bg-transparent lg:hidden"
-              aria-label={`Actions for ${title}`}
-            >
-              <MoreHorizontal className="sr-only" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => onEdit(tx)}>
-              <Pencil className="mr-2 h-4 w-4" /> Edit
-            </DropdownMenuItem>
-            <DropdownMenuItem onClick={() => onDelete(tx)} className="text-destructive">
-              <Trash2 className="mr-2 h-4 w-4" /> Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        {/* A plain button, so a finger landing on it to scroll does nothing. */}
+        <button
+          type="button"
+          onClick={() => onAct(tx)}
+          aria-label={`Actions for ${title}`}
+          aria-haspopup="dialog"
+          className="absolute inset-0 rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring lg:hidden"
+        />
       </div>
     </motion.li>
   );
-}
+});

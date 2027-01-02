@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { buildRangeQuery, type RangeValue } from "@/components/dashboard/range-picker";
+import { AttentionList, useAttention } from "@/components/dashboard/attention-deck";
 import { OverviewHeader } from "@/components/dashboard/overview-header";
 import { HeroCard } from "@/components/dashboard/hero-card";
 import { RunwayCard } from "@/components/dashboard/runway-card";
@@ -33,6 +34,7 @@ export default function DashboardPage() {
   if (data) lastData.current = data;
   const view = data ?? lastData.current;
   const refreshing = !data && isLoading && Boolean(view);
+  const attention = useAttention(view);
 
   React.useEffect(() => {
     // Scheduled maintenance normally handles due rules. This is a quiet fallback
@@ -63,7 +65,7 @@ export default function DashboardPage() {
   return (
     <PrivacyProvider>
       <div className="space-y-5 md:space-y-6">
-        <OverviewHeader data={view} range={range} onRangeChange={setRange} refreshing={refreshing} />
+        <OverviewHeader attention={attention} range={range} onRangeChange={setRange} refreshing={refreshing} />
 
         {!view ? (
           <DashboardSkeleton />
@@ -78,6 +80,7 @@ export default function DashboardPage() {
                 rangeLabel={view.range.label}
                 className="md:col-span-2 xl:col-span-8"
               />
+              <AttentionList {...attention} className="md:hidden" />
               <RunwayCard index={1} className="xl:col-span-4" />
               <KpiTiles
                 startIndex={2}

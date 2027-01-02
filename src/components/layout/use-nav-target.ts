@@ -31,6 +31,8 @@ export function useNavTarget() {
     // Opening in a new tab or window leaves this page where it is.
     if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
       return;
+    // The page already open: back to its top, as phones do.
+    if (href === pathname) document.getElementById("main-content")?.scrollTo({ top: 0, behavior: "smooth" });
     setTarget(href === pathname ? null : href);
   };
 

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import useSWR, { mutate } from "swr";
+import { mutate } from "swr";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarIcon, Plus, Receipt, Search, X } from "lucide-react";
 import { toast } from "sonner";
 
@@ -27,18 +27,13 @@ import { useConfirm } from "@/components/confirm-provider";
 import { useCurrency } from "@/components/currency-provider";
 import { useAppSettings } from "@/hooks/use-settings";
 import { useAccounts } from "@/hooks/use-data";
+import { LoadMore } from "@/components/transactions/load-more";
+import { useTransactionPages } from "@/components/transactions/use-transaction-pages";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { delJson } from "@/lib/fetcher";
 import { financeDayOf, rangeForKind } from "@/lib/finance/dates";
 import { cn } from "@/lib/utils";
 import type { TransactionRow } from "@/hooks/use-data";
-
-interface ListResponse {
-  items: TransactionRow[];
-  total: number;
-  take: number;
-  skip: number;
-  runningBalances: Record<string, string> | null;
-}
 
 const TYPE_LABELS = {
   INCOME: "Income",
@@ -76,7 +71,8 @@ function TransactionsView() {
   const [datesOpen, setDatesOpen] = React.useState(false);
   usePreloadRangeCalendar();
   const [page, setPage] = React.useState(0);
-  const pageSize = 50;
+  const flowing = useIsPhone();
+  const listRef = React.useRef<HTMLElement>(null);
 
   React.useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 250);
@@ -97,10 +93,17 @@ function TransactionsView() {
     params.set("from", period.from.toISOString());
     params.set("to", period.to.toISOString());
   }
-  params.set("take", String(pageSize));
-  params.set("skip", String(page * pageSize));
 
-  const { data, isLoading } = useSWR<ListResponse>(`/api/transactions?${params.toString()}`);
+  const { data, isLoading, pageSize, hasMore, waiting, failed, retry, more } = useTransactionPages(
+    params.toString(),
+    page,
+    flowing,
+  );
+  const turnPage = (to: number) => {
+    setPage(to);
+    // The next page reads from its top, not from where the buttons were.
+    listRef.current?.scrollIntoView({ block: "start" });
+  };
   const summary = useTransactionSummary({ type, accountId, search: debounced }, period);
 
   const onDelete = async (tx: TransactionRow) => {
@@ -289,7 +292,7 @@ function TransactionsView() {
                 </div>
               </div>
 
-              <section className="surface p-3 md:p-4" aria-label="Transaction list">
+              <section ref={listRef} className="surface scroll-mt-4 p-3 md:p-4" aria-label="Transaction list">
                 <div className="flex flex-wrap items-center justify-between gap-2 px-3 pb-3 pt-1">
                   <p className="text-sm font-semibold">
                     {filtersActive ? "Matching transactions" : "All transactions"}
@@ -334,7 +337,15 @@ function TransactionsView() {
                   />
                 )}
 
-                {data && data.total > pageSize ? (
+                {data && flowing && data.total > pageSize ? (
+                  hasMore ? (
+                    <LoadMore key={data.items.length} waiting={waiting} failed={failed} onMore={more} onRetry={retry} />
+                  ) : (
+                    <p className="py-5 text-center text-xs text-muted-foreground">All {data.total} shown</p>
+                  )
+                ) : null}
+
+                {data && !flowing && data.total > pageSize ? (
                   <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-border px-3 pt-3 text-sm text-muted-foreground">
                     <span className="tabular">
                       Showing {page * pageSize + 1}–{Math.min((page + 1) * pageSize, data.total)} of {data.total}
@@ -345,7 +356,7 @@ function TransactionsView() {
                         size="sm"
                         className="rounded-full"
                         disabled={page === 0}
-                        onClick={() => setPage((p) => Math.max(0, p - 1))}
+                        onClick={() => turnPage(Math.max(0, page - 1))}
                       >
                         Previous
                       </Button>
@@ -354,7 +365,7 @@ function TransactionsView() {
                         size="sm"
                         className="rounded-full"
                         disabled={page >= totalPages - 1}
-                        onClick={() => setPage((p) => p + 1)}
+                        onClick={() => turnPage(page + 1)}
                       >
                         Next
                       </Button>

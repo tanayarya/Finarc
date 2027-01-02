@@ -5,6 +5,7 @@ import useSWR from "swr";
 import { addMonths, differenceInCalendarMonths, format, startOfMonth, subDays, subMonths } from "date-fns";
 import { CalendarClock, ChartNoAxesColumn } from "lucide-react";
 import type { TransactionRow } from "@/hooks/use-data";
+import { Hint } from "@/components/kit/hint";
 import { Masked, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { ColumnBars } from "@/components/charts/column-bars";
@@ -75,7 +76,7 @@ export function LoanPaymentsCard({ account, className }: { account: LoanAccount;
             {focus.count} payment{focus.count === 1 ? "" : "s"}
           </>
         ) : paidMonths.length > 0 ? (
-          "Hover a month to read it"
+          <Hint hover="Hover a month to read it" touch="Tap a month to read it" />
         ) : null}
       </div>
       <div className="mt-3 flex-1">

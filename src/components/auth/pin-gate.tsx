@@ -6,10 +6,11 @@ import { useSWRConfig } from "swr";
 import { motion, useAnimationControls } from "motion/react";
 import { Delete, KeyRound, Loader2 } from "lucide-react";
 import { Logo } from "@/components/kit/logo";
-import { openingSession } from "@/lib/fetcher";
+import { openingSession, sessionUnlocked } from "@/lib/fetcher";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
 import { LockContext, useOpenPass } from "./app-lock";
+import { LOGO_ID, LOGO_SIZE, Opening, OpeningFade } from "./opening";
 
 interface Props {
   children: React.ReactNode;
@@ -33,6 +34,8 @@ export function PinGate({ children }: Props) {
   const [error, setError] = React.useState("");
   const [loading, setLoading] = React.useState(false);
   const [checking, setChecking] = React.useState(true);
+  // Let straight in: the opening screen fades off the app. After a PIN there is none to fade.
+  const [fading, setFading] = React.useState(false);
   const [config, setConfig] = React.useState<AuthConfig>({ authPrimaryMethod: "pin", pinEnabled: true, totpEnabled: false, webAuthnEnabled: false });
   const lastTotpAttempt = React.useRef("");
   const useTotp = config.authPrimaryMethod === "totp" && config.totpEnabled;
@@ -45,10 +48,15 @@ export function PinGate({ children }: Props) {
           sessionStorage.setItem(SESSION_KEY, "true");
           setOpen(session.method === "open");
           setAuthenticated(true);
+          setFading(true);
           return;
         }
         sessionStorage.removeItem(SESSION_KEY);
 
+        if (session?.lock) {
+          setConfig(session.lock);
+          return;
+        }
         const configRes = await fetch("/api/auth/config");
         const configBody = await configRes.json().catch(() => ({}));
         if (configBody?.data) setConfig(configBody.data);
@@ -68,6 +76,7 @@ export function PinGate({ children }: Props) {
   const { mutate } = useSWRConfig();
   const markAuthenticated = React.useCallback(() => {
     sessionStorage.setItem(SESSION_KEY, "true");
+    sessionUnlocked();
     haptic("success");
     setAuthenticated(true);
     // Anything requested while locked (e.g. the currency setting) was refused;
@@ -180,8 +189,14 @@ export function PinGate({ children }: Props) {
     setFinePointer(window.matchMedia("(pointer: fine)").matches);
   }, []);
 
-  if (checking) return null;
-  if (authenticated) return <LockContext.Provider value={!open}>{children}</LockContext.Provider>;
+  if (checking) return <Opening />;
+  if (authenticated)
+    return (
+      <LockContext.Provider value={!open}>
+        {children}
+        {fading ? <OpeningFade onDone={() => setFading(false)} /> : null}
+      </LockContext.Provider>
+    );
 
   const value = useTotp ? totpCode : pin;
   const setValue = (next: string) => {
@@ -217,12 +232,14 @@ export function PinGate({ children }: Props) {
       }}
       className="relative flex min-h-dvh flex-col bg-background px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(1.5rem,env(safe-area-inset-top))]">
       <header className="flex justify-center pt-4 md:pt-8">
-        <Logo className="h-[22px] md:h-[25px]" />
+        <motion.div layoutId={LOGO_ID} transition={{ type: "spring", stiffness: 260, damping: 30 }}>
+          <Logo className={LOGO_SIZE} />
+        </motion.div>
       </header>
 
       <form
         onSubmit={useTotp ? onTotpSubmit : onSubmit}
-        className="relative mx-auto flex w-full max-w-[384px] flex-1 flex-col items-center justify-center md:pb-24"
+        className="relative mx-auto flex w-full max-w-[384px] flex-1 flex-col items-center justify-center duration-500 animate-in fade-in-0 [animation-delay:200ms] [animation-fill-mode:both] md:pb-24"
       >
         <h1 className="text-[26px] font-semibold tracking-[-0.03em] md:text-[32px]">
           {useTotp ? "Authenticator code" : "Enter your PIN"}

@@ -8,6 +8,7 @@ import {
   verifyAuthSessionCookie,
 } from "@/lib/auth-session";
 import { isLocked } from "@/lib/services/app-lock";
+import { getLockConfig } from "@/lib/services/auth";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +26,9 @@ export async function GET(req: NextRequest) {
     res.cookies.set(AUTH_SESSION_COOKIE, await createAuthSessionCookie("open"), authCookieOptions(req, "open"));
     return res;
   }
-  const res = ok({ authenticated: false, method: null, expiresAt: null });
+  // The lock screen comes next, so what it needs goes along instead of taking another trip.
+  const lock = await getLockConfig().catch(() => null);
+  const res = ok({ authenticated: false, method: null, expiresAt: null, lock });
   // A PIN was set since this pass was given out.
   if (session) res.cookies.set(AUTH_SESSION_COOKIE, "", expiredAuthCookieOptions(req));
   return res;

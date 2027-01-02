@@ -21,6 +21,7 @@ import type { AccountPeriodInsights } from "@/components/accounts/account-insigh
 import { RangePicker, customSpan, type RangeValue } from "@/components/dashboard/range-picker";
 import { spanLabel } from "@/lib/day-span";
 import { TransactionRow } from "@/components/transactions/transaction-row";
+import { Hint } from "@/components/kit/hint";
 import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
@@ -563,7 +564,7 @@ export function MovementCard({
             </Masked>
           </>
         ) : visibleMoves.length > 0 && ledger.complete && !ledger.isLoading ? (
-          "Hover a bar to read it"
+          <Hint hover="Hover a bar to read it" touch="Tap a bar to read it" />
         ) : null}
       </div>
       <div className="mt-3 flex-1">

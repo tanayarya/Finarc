@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import useSWR, { mutate } from "swr";
-import { Plus, Check, AlertCircle, ArrowDownLeft, ArrowUpRight, HandCoins } from "lucide-react";
+import { Plus, Check, AlertCircle, ArrowDownLeft, ArrowUpRight, HandCoins, Trash2 } from "lucide-react";
 import { format } from "date-fns";
 import { toast } from "sonner";
 import { useForm, Controller } from "react-hook-form";
@@ -215,32 +215,38 @@ function DueStat({
 function DueCard({ due, formatCurrency, onSettle, onDelete, settled }: { due: DueItem; formatCurrency: (v: number | string | null | undefined) => string; onSettle: () => void; onDelete: () => void; settled?: boolean }) {
   const remaining = Number(due.amount) - Number(due.amountSettled);
   return (
-    <div className={cn("flex items-center justify-between gap-3 rounded-2xl border border-border bg-card px-4 py-3", settled && "opacity-60")}>
+    // Phones: who and how much on top, then the buttons on a row of their own.
+    <div
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-3 gap-y-3 rounded-2xl border border-border bg-card px-4 py-3 max-sm:py-3.5 sm:flex-nowrap",
+        settled && "opacity-60",
+      )}
+    >
       <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <p className="font-medium text-sm">{due.personName}</p>
-          <Badge variant={due.status === "SETTLED" ? "success" : due.status === "PARTIAL" ? "warning" : "muted"} className="text-[10px]">{due.status}</Badge>
+        <div className="flex min-w-0 items-center gap-2">
+          <p className="truncate text-sm font-medium">{due.personName}</p>
+          <Badge variant={due.status === "SETTLED" ? "success" : due.status === "PARTIAL" ? "warning" : "muted"} className="shrink-0 text-[10px]">{due.status}</Badge>
         </div>
-        <p className="text-xs text-muted-foreground truncate">
-          {due.description ?? ""}{due.dueDate ? ` · Due ${format(new Date(due.dueDate), "MMM d, yyyy")}` : ""} · {due.account.name}
+        <p className="truncate text-xs text-muted-foreground max-sm:mt-0.5">
+          {[due.description, due.dueDate ? `Due ${format(new Date(due.dueDate), "MMM d, yyyy")}` : null, due.account.name].filter(Boolean).join(" · ")}
         </p>
       </div>
-      <div className="flex items-center gap-3">
-        <div className="text-right">
-          <p className={cn("tabular text-sm font-semibold", due.type === "RECEIVABLE" ? "text-emerald-600" : "text-rose-600")}>
-            {formatCurrency(remaining > 0 ? remaining : due.amount)}
-          </p>
-          {Number(due.amountSettled) > 0 && !settled && (
-            <p className="text-[10px] text-muted-foreground">Settled: {formatCurrency(due.amountSettled)}</p>
-          )}
-        </div>
-        {!settled && (
-          <div className="flex gap-1">
-            <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onSettle}>Settle</Button>
-            <Button variant="ghost" size="sm" className="h-7 text-xs text-destructive" onClick={onDelete} aria-label={`Delete due for ${due.personName}`}>×</Button>
-          </div>
+      <div className="shrink-0 text-right">
+        <p className={cn("tabular text-sm font-semibold", due.type === "RECEIVABLE" ? "text-positive" : "text-negative")}>
+          {formatCurrency(remaining > 0 ? remaining : due.amount)}
+        </p>
+        {Number(due.amountSettled) > 0 && !settled && (
+          <p className="text-[10px] text-muted-foreground max-sm:mt-0.5">Settled: {formatCurrency(due.amountSettled)}</p>
         )}
       </div>
+      {!settled && (
+        <div className="flex gap-2 max-sm:w-full sm:gap-1">
+          <Button variant="outline" size="sm" className="h-7 text-xs max-sm:h-10 max-sm:flex-1 max-sm:text-sm" onClick={onSettle}>Settle</Button>
+          <Button variant="ghost" size="sm" className="h-7 px-2 text-destructive max-sm:h-10 max-sm:w-10 max-sm:px-0" onClick={onDelete} aria-label={`Delete due for ${due.personName}`}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

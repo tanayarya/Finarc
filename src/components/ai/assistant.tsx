@@ -8,6 +8,7 @@ import { ArrowUp, Check, Copy, RefreshCw, RotateCcw, Settings, Square, X } from 
 import { Meter } from "@/components/charts/meter";
 import { Masked, PrivacyProvider } from "@/components/kit/money";
 import { useDashboard, type DashboardData } from "@/hooks/use-data";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { amountOf, cardsForQuestion, rowsCovered, shapeReply, type AICard } from "@/lib/ai-cards";
 import { recallChat, rememberChat, type ChatTurn } from "@/lib/chat-memory";
 import { openingSession } from "@/lib/fetcher";
@@ -206,17 +207,6 @@ export function Assistant() {
       </Dialog.Root>
     </PrivacyProvider>
   );
-}
-
-function useIsPhone() {
-  const [phone, setPhone] = React.useState(() => window.matchMedia("(max-width: 767px)").matches);
-  React.useEffect(() => {
-    const query = window.matchMedia("(max-width: 767px)");
-    const update = () => setPhone(query.matches);
-    query.addEventListener("change", update);
-    return () => query.removeEventListener("change", update);
-  }, []);
-  return phone;
 }
 
 /** The part of the screen the on-screen keyboard leaves free, so the input stays above it. */

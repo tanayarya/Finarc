@@ -17,7 +17,7 @@ interface Alert {
   /** What it is about. A dismissed alert comes back when this changes. */
   about: string;
   href: string;
-  /** "3 due" + "this week": two lines on phones, one on wider screens. */
+  /** "3 due" + "this week". */
   lead: string;
   rest: string;
   detail: React.ReactNode;
@@ -169,14 +169,72 @@ export function useAttention(data?: DashboardData) {
   const alerts = hidden ? all.filter((a) => hidden[a.key] !== a.about) : [];
   return {
     alerts,
-    dismissed: hidden ? all.length - alerts.length : 0,
     dismiss: (alert: Alert) => save({ ...hidden, [alert.key]: alert.about }),
-    restore: () => save({}),
   };
 }
 
-/** Alerts as a small deck beside the greeting: one in front, the rest tucked behind it. */
-export function AttentionDeck({ alerts, onDismiss }: { alerts: Alert[]; onDismiss: (alert: Alert) => void }) {
+export type Attention = ReturnType<typeof useAttention>;
+
+/**
+ * The same alerts on phones: whole sentences under the first card, where there
+ * is room for them, instead of a squeezed deck beside the greeting.
+ */
+export function AttentionList({ alerts, dismiss, className }: Attention & { className?: string }) {
+  const reduce = useReducedMotion();
+  return (
+    <AnimatePresence initial={false}>
+      {alerts.length > 0 ? (
+        <motion.ul
+          key="list"
+          aria-label="Needs your attention"
+          exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0, marginTop: "-1rem" }}
+          transition={{ duration: 0.24, ease: [0.4, 0, 0.2, 1] }}
+          className={cn("surface overflow-hidden", className)}
+        >
+          <AnimatePresence initial={false}>
+            {alerts.map((alert) => (
+              <motion.li
+                key={alert.key}
+                exit={reduce ? { opacity: 0 } : { opacity: 0, height: 0, x: 60 }}
+                transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+                className="flex items-center overflow-hidden [&+li]:border-t [&+li]:border-border/70"
+              >
+                <Link
+                  href={alert.href}
+                  className="flex min-h-[64px] min-w-0 flex-1 items-center gap-3.5 py-2.5 pl-5 outline-none active:bg-muted/60 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <span aria-hidden className="grid w-9 shrink-0 place-items-center [&_svg]:max-w-full">
+                    {alert.glyph}
+                  </span>
+                  <span className="min-w-0 flex-1 leading-tight">
+                    <span className="block truncate text-sm font-semibold tracking-tight">
+                      {alert.lead} {alert.rest}
+                    </span>
+                    <span className="mt-1 block truncate text-xs text-muted-foreground">{alert.detail}</span>
+                  </span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    haptic("tap");
+                    dismiss(alert);
+                  }}
+                  aria-label={`Dismiss: ${alert.lead} ${alert.rest}`}
+                  className="grid h-16 w-12 shrink-0 place-items-center text-muted-foreground outline-none transition-colors active:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                >
+                  <X className="h-4 w-4" aria-hidden />
+                </button>
+              </motion.li>
+            ))}
+          </AnimatePresence>
+        </motion.ul>
+      ) : null}
+    </AnimatePresence>
+  );
+}
+
+/** Wider screens: a small deck beside the greeting, one in front, the rest tucked behind it. */
+export function AttentionDeck({ alerts, dismiss }: Attention) {
   const reduce = useReducedMotion();
   const [front, setFront] = React.useState<string | null>(null);
   const dragged = React.useRef(false);
@@ -197,7 +255,7 @@ export function AttentionDeck({ alerts, onDismiss }: { alerts: Alert[]; onDismis
     <div
       role="group"
       aria-label="Needs your attention"
-      className={cn("relative h-14 w-[164px] shrink-0 sm:w-[300px]", many && (deck.length > 2 ? "mb-3" : "mb-1.5"))}
+      className={cn("relative h-14 w-[300px] shrink-0 max-md:hidden", many && (deck.length > 2 ? "mb-3" : "mb-1.5"))}
     >
       <AnimatePresence initial={false}>
         {deck.slice(0, 3).map((alert, depth) => (
@@ -241,20 +299,16 @@ export function AttentionDeck({ alerts, onDismiss }: { alerts: Alert[]; onDismis
                   onClick={(e) => {
                     if (dragged.current) e.preventDefault();
                   }}
-                  className="flex h-full min-w-0 flex-1 items-center gap-2.5 rounded-[20px] pl-3 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:gap-3 sm:pl-3.5"
+                  className="flex h-full min-w-0 flex-1 items-center gap-3 rounded-[20px] pl-3.5 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
-                  <span aria-hidden className="grid w-8 shrink-0 place-items-center sm:w-10 [&_svg]:max-w-full">
+                  <span aria-hidden className="grid w-10 shrink-0 place-items-center [&_svg]:max-w-full">
                     {alert.glyph}
                   </span>
                   <span className="min-w-0 flex-1 leading-tight">
-                    <span className="block truncate text-[13px] font-semibold tracking-tight sm:text-sm">
-                      {alert.lead}
-                      <span className="hidden sm:inline"> {alert.rest}</span>
+                    <span className="block truncate text-sm font-semibold tracking-tight">
+                      {alert.lead} {alert.rest}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      <span className="sm:hidden">{alert.rest}</span>
-                      <span className="hidden sm:inline">{alert.detail}</span>
-                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-muted-foreground">{alert.detail}</span>
                   </span>
                 </Link>
                 {many ? (
@@ -262,7 +316,7 @@ export function AttentionDeck({ alerts, onDismiss }: { alerts: Alert[]; onDismis
                     type="button"
                     onClick={next}
                     aria-label={`Next alert, ${start + 1} of ${alerts.length}`}
-                    className="tabular hidden h-7 shrink-0 items-center rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground outline-none transition-[color,transform] hover:text-foreground active:scale-90 focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex"
+                    className="tabular inline-flex h-7 shrink-0 items-center rounded-full bg-muted px-2.5 text-xs font-medium text-muted-foreground outline-none transition-[color,transform] hover:text-foreground active:scale-90 focus-visible:ring-2 focus-visible:ring-ring"
                   >
                     {start + 1}/{alerts.length}
                   </button>
@@ -272,10 +326,10 @@ export function AttentionDeck({ alerts, onDismiss }: { alerts: Alert[]; onDismis
                   onClick={() => {
                     haptic("tap");
                     if (many) setFront(deck[1].key);
-                    onDismiss(alert);
+                    dismiss(alert);
                   }}
-                  aria-label={`Hide ${alert.lead} ${alert.rest}`}
-                  className="grid h-14 w-9 shrink-0 place-items-center rounded-r-[20px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring sm:w-10"
+                  aria-label={`Dismiss: ${alert.lead} ${alert.rest}`}
+                  className="grid h-14 w-10 shrink-0 place-items-center rounded-r-[20px] text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                 >
                   <X className="h-4 w-4" aria-hidden />
                 </button>

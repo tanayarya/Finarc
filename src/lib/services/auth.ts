@@ -59,23 +59,34 @@ async function isDefaultPin(stored: string | null) {
   return knownDefault.is;
 }
 
-export async function getAuthConfig(): Promise<AuthConfig> {
-  const pinEnabled = await isLocked();
-  const [totpSecret, credentials, savedPrimaryMethod, pinIsDefault] = await Promise.all([
+/** What the lock screen needs to know, and all that someone who hasn't unlocked may. */
+export type LockConfig = Pick<AuthConfig, "authPrimaryMethod" | "pinEnabled" | "totpEnabled" | "webAuthnEnabled">;
+
+export async function getLockConfig(): Promise<LockConfig> {
+  const [pinEnabled, totpSecret, credentials, method] = await Promise.all([
+    isLocked(),
     getSetting("authTotpSecret"),
     getWebAuthnCredentials(),
     getSetting("authPrimaryMethod"),
-    storedPin().then(isDefaultPin),
   ]);
   const totpEnabled = Boolean(totpSecret);
-  const authPrimaryMethod: AuthPrimaryMethod = savedPrimaryMethod === "totp" && totpEnabled ? "totp" : "pin";
-
   return {
-    authPrimaryMethod,
+    authPrimaryMethod: method === "totp" && totpEnabled ? "totp" : "pin",
     pinEnabled,
-    pinIsDefault,
     totpEnabled,
     webAuthnEnabled: credentials.length > 0,
+  };
+}
+
+export async function getAuthConfig(): Promise<AuthConfig> {
+  const [lock, credentials, pinIsDefault] = await Promise.all([
+    getLockConfig(),
+    getWebAuthnCredentials(),
+    storedPin().then(isDefaultPin),
+  ]);
+  return {
+    ...lock,
+    pinIsDefault,
     webAuthnCredentials: credentials.map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),
   };
 }
