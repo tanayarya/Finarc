@@ -1,20 +1,21 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { hasValidTelegramWebhookSecret } from "@/lib/machine-auth";
-import { totalsForRange } from "@/lib/finance/analytics";
-import { computeAllBalances } from "@/lib/finance/balances";
-import { rangeForKind } from "@/lib/finance/dates";
 import { createTransaction } from "@/lib/services/transactions";
 import { cloudChat, cloudModel, getAISettings } from "@/lib/services/ai";
+import { askAssistant, isReady } from "@/lib/services/assistant";
 import { getAppSettings } from "@/lib/services/settings";
 import { matchByName } from "@/lib/telegram/add-command";
 import { downloadFile, sendMessage } from "@/lib/telegram/api";
 import { handleCallback, handleUndoCommand, replyAdded } from "@/lib/telegram/entries";
 import { handleAdd, handleDue, handlePayCard, handleTransfer } from "@/lib/telegram/handlers";
+import { firstTime, forget, recall, remember } from "@/lib/telegram/memory";
 import { DUE_USAGE, TRANSFER_USAGE, splitCommand } from "@/lib/telegram/money-commands";
 import { balanceReport, budgetReport, cardReport, duesReport, monthReport, todayReport, weekReport } from "@/lib/telegram/reports";
 
 export const dynamic = "force-dynamic";
+/** Seconds. The assistant may need a few lookups. */
+export const maxDuration = 60;
 
 const APP_TIME_ZONE = "Asia/Kolkata";
 const sendReply = sendMessage;
@@ -39,14 +40,18 @@ const HELP_TEXT =
   "With an OpenAI or Gemini key (Settings → AI):\n" +
   "  Spent 500 on Amazon from HDFC\n" +
   "  Send a photo of a bill (add \"from HDFC\" as the caption to pick the account)\n" +
-  "  /ask How much did I spend this month?";
+  "  How much did I spend this month?\n" +
+  "  And last month?\n" +
+  "  Make it 300 (right after recording something)\n" +
+  "  /new  (forget what we said and start fresh)";
 
 /**
  * Telegram Bot Webhook
  * Receives messages and button taps from the configured bot:
  * - /commands (add, check, undo) work without AI
- * - free text and bill photos are read by the AI into an income or expense
- * - /ask, /insight, /ai answer questions with the AI
+ * - free text goes to the assistant, which records what it is told and answers questions
+ * - bill photos are read by the AI into an expense
+ * - /ask, /insight, /ai work like free text; /new forgets the conversation
  *
  * Setup: Set webhook URL via Telegram API:
  * https://api.telegram.org/bot<TOKEN>/setWebhook?url=<YOUR_DOMAIN>/api/telegram/webhook
@@ -76,6 +81,8 @@ export async function POST(req: NextRequest) {
 
     const botToken = (await prisma.appSetting.findUnique({ where: { key: "telegramBotToken" } }))?.value;
     if (!botToken) return new Response("OK", { status: 200 });
+
+    if (!(await firstTime(body.update_id))) return new Response("OK", { status: 200 });
 
     // Check if bot input is enabled
     const botInputEnabled = (await prisma.appSetting.findUnique({ where: { key: "telegramBotInput" } }))?.value === "true";
@@ -153,7 +160,11 @@ export async function POST(req: NextRequest) {
         case "insight":
         case "ai":
           if (!query) await sendReply(botToken, chatId, `Ask something after it, e.g. "/${command.name} How much did I spend this month?"`);
-          else await handleAIQuery(botToken, chatId, query);
+          else await handleAIQuery(botToken, chatId, query, currency);
+          break;
+        case "new":
+          await forget();
+          await sendReply(botToken, chatId, "Started fresh. I've forgotten what we said before.");
           break;
         case "help":
         case "start":
@@ -165,8 +176,7 @@ export async function POST(req: NextRequest) {
       return new Response("OK", { status: 200 });
     }
 
-    // Route: Transaction parsing
-    await handleTransaction(botToken, chatId, text);
+    await handleAIQuery(botToken, chatId, text, currency);
     return new Response("OK", { status: 200 });
   } catch (e) {
     console.error("Telegram webhook error:", e);
@@ -219,114 +229,8 @@ async function saveParsedTransaction(
   }
   const { currency } = await getAppSettings();
   await replyAdded(botToken, chatId, created.id, currency, extra);
+  await remember({ question: "(A photo of a bill)", reply: "Saved.", recorded: [created.id] });
   return null;
-}
-
-async function handleTransaction(botToken: string, chatId: string, text: string) {
-  const ai = await getAI();
-
-  if (!ai) {
-    await sendReply(
-      botToken,
-      chatId,
-      "No AI key is saved, so the bot can't read free text. Set it in Settings → AI, or use /add (e.g. /add 450 food from HDFC). Send /help for all commands.",
-    );
-    return;
-  }
-
-  // Get accounts and categories for context
-  const accounts = await prisma.account.findMany({ where: { archived: false }, select: { id: true, name: true, type: true } });
-  const categories = await prisma.category.findMany({ where: { archived: false }, select: { id: true, name: true, kind: true } });
-
-  const accountList = accounts.map((a) => `${a.name} (${a.type}, id:${a.id})`).join(", ");
-  const categoryList = categories.map((c) => `${c.name} (${c.kind}, id:${c.id})`).join(", ");
-
-  const today = getLocalDateString(); // e.g. "2026-05-23"
-  const currentYear = Number(today.slice(0, 4));
-
-  const prompt = `Parse this message into a financial transaction. ONLY income or expense transactions are allowed.
-
-Today's date is: ${today}. The current year is ${currentYear}.
-
-Available accounts: ${accountList}
-Available categories: ${categoryList}
-
-Rules:
-- Match account names loosely (HDFC matches "HDFC Savings", SBI matches "SBI Account")
-- Match category names loosely (food/groceries → Food, shopping/amazon → Shopping)
-- If no date mentioned, use today's date: ${today}
-- If user says "today", use: ${today}
-- If user says "yesterday", use one day before ${today}
-- If the user mentions a day/month but no year, use the current year: ${currentYear}
-- Never use your model training date or knowledge cutoff date as the transaction date
-- If type is not clearly income or expense, respond with error
-- Transfers, investments, loan payments, credit payments are NOT allowed via bot
-
-Respond ONLY with valid JSON in this exact format:
-{"type":"EXPENSE","amount":500,"description":"Amazon order","accountId":"<id>","categoryId":"<id or null>","occurredAt":"${today}","error":null}
-
-Or if it cannot be parsed or is not income/expense:
-{"error":"<reason>"}
-
-User message: "${text}"`;
-
-  try {
-    let content: string;
-    try {
-      content = await cloudChat(ai, [{ role: "user", content: prompt }], { maxTokens: 200, temperature: 0 });
-    } catch (e) {
-      console.error("Telegram AI error:", e);
-      await sendReply(botToken, chatId, `Failed to process. The AI model ${ai.model} returned an error. Check it in Settings → AI.`);
-      return;
-    }
-
-    // Extract JSON from response
-    const jsonMatch = content.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) {
-      await sendReply(botToken, chatId, "Could not understand. Try: \"Spent 500 on groceries from HDFC\"");
-      return;
-    }
-
-    const parsed = JSON.parse(jsonMatch[0]);
-
-    if (parsed.error) {
-      await sendReply(
-        botToken,
-        chatId,
-        `Cannot process: ${parsed.error}\n\nFree text records income and expense. For the rest: /transfer, /paycard, /lent, /borrowed. Send /help for examples.`,
-      );
-      return;
-    }
-
-    // Validate
-    if (!["INCOME", "EXPENSE"].includes(parsed.type)) {
-      await sendReply(botToken, chatId, "Free text records income and expense only. For the rest: /transfer, /paycard, /lent, /borrowed.");
-      return;
-    }
-
-    const amount = Number(parsed.amount);
-    if (!Number.isFinite(amount) || amount <= 0) {
-      await sendReply(botToken, chatId, "Could not determine the amount. Try: \"Spent 500 on groceries from HDFC\"");
-      return;
-    }
-
-    // The model can hallucinate dates from its training cutoff. Keep final date
-    // resolution deterministic for relative or omitted dates.
-    const occurredAtDate = resolveTelegramTransactionDate(text, parsed.occurredAt, today);
-    const txnDate = new Date(`${occurredAtDate}T00:00:00.000Z`);
-
-    const error = await saveParsedTransaction(
-      botToken,
-      chatId,
-      { type: parsed.type, amount, description: parsed.description, accountId: parsed.accountId, categoryId: parsed.categoryId },
-      txnDate,
-      accounts,
-      categories,
-    );
-    if (error) await sendReply(botToken, chatId, error);
-  } catch (e) {
-    await sendReply(botToken, chatId, "Error processing message. Please try again.");
-  }
 }
 
 /* ── Bill photos ─────────────────────────────────────────────────────────── */
@@ -483,26 +387,6 @@ function getLocalDateString(date = new Date(), timeZone = APP_TIME_ZONE): string
   return `${year}-${month}-${day}`;
 }
 
-function resolveTelegramTransactionDate(message: string, aiOccurredAt: unknown, today: string): string {
-  const normalized = message.toLowerCase();
-
-  if (/\bday before yesterday\b/.test(normalized)) return addDaysToDateString(today, -2);
-  if (/\byesterday\b/.test(normalized)) return addDaysToDateString(today, -1);
-  if (/\btoday\b/.test(normalized)) return today;
-
-  const parsedDate = parseModelDate(aiOccurredAt);
-  const hasExplicitDate = messageHasExplicitDate(normalized);
-
-  if (!hasExplicitDate) return today;
-  if (!parsedDate) return today;
-
-  const hasExplicitYear = messageHasExplicitYear(normalized);
-  if (hasExplicitYear) return parsedDate;
-
-  const currentYear = today.slice(0, 4);
-  return `${currentYear}-${parsedDate.slice(5)}`;
-}
-
 function parseModelDate(value: unknown): string | null {
   if (typeof value !== "string") return null;
 
@@ -517,91 +401,43 @@ function parseModelDate(value: unknown): string | null {
   return `${year}-${month}-${day}`;
 }
 
-function messageHasExplicitDate(message: string): boolean {
-  return (
-    /\b(?:jan|january|feb|february|mar|march|apr|april|may|jun|june|jul|july|aug|august|sep|sept|september|oct|october|nov|november|dec|december)\b/.test(message) ||
-    /\b\d{1,2}(?:st|nd|rd|th)\b/.test(message) ||
-    /\b\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\b/.test(message)
-  );
+/** Shown as plain messages, so there are no charts to pick. */
+const TELEGRAM_PLACE = `WHERE THIS IS SHOWN
+- A Telegram message on a phone. Keep it to four lines unless they ask for more.
+- Each entry you save is sent as its own message with its details, so don't describe it again. When saving was all they wanted, answer with only: DONE`;
+
+/** The provider to use here. Ollama runs at home, so a cloud key comes first if there is one. */
+async function usableAI() {
+  const settings = await getAISettings();
+  if (cloudModel(settings)) return settings;
+  const openai = { ...settings, provider: "openai" as const };
+  if (cloudModel(openai)) return openai;
+  return isReady(settings) ? settings : null;
 }
 
-function messageHasExplicitYear(message: string): boolean {
-  return /\b(?:19|20)\d{2}\b/.test(message) || /\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/.test(message);
-}
-
-function addDaysToDateString(dateString: string, days: number): string {
-  const [year, month, day] = dateString.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1, day + days));
-  return date.toISOString().slice(0, 10);
-}
-
-async function handleAIQuery(botToken: string, chatId: string, query: string) {
-  const ai = await getAI();
-  const shareDetails = (await prisma.appSetting.findUnique({ where: { key: "aiShareDetails" } }))?.value === "true";
-
-  if (!ai) {
-    await sendReply(botToken, chatId, "No AI key is saved. Add one in Settings → AI.");
+/** Free text and /ask: a question, something to record, or a follow-up to either. */
+async function handleAIQuery(botToken: string, chatId: string, query: string, currency: string) {
+  const settings = await usableAI();
+  if (!settings) {
+    await sendReply(
+      botToken,
+      chatId,
+      "No AI key is saved, so the bot can't read free text. Set it in Settings → AI, or use /add (e.g. /add 450 food from HDFC). Send /help for all commands.",
+    );
     return;
   }
-
-  // Build context (same as the dashboard AI chat)
-  const accounts = await computeAllBalances();
-  const holdings = await prisma.holding.findMany({ where: { archived: false } });
-
-  let context = "ACCOUNTS:\n";
-  for (const { account: a, balance } of accounts)
-    context += `- ${a.name} (${a.type}): ${a.type === "CREDIT" || a.type === "LOAN" ? "Owed" : "Balance"} ${balance.toFixed(2)}\n`;
-
-  context += "\nINVESTMENTS:\n";
-  for (const h of holdings) {
-    const val = Number(h.units) * Number(h.currentPrice ?? h.avgBuyPrice);
-    context += `- ${h.name} (${h.type}): value ~${val.toFixed(0)}\n`;
-  }
-
-  if (shareDetails) {
-    const txns = await prisma.transaction.findMany({
-      orderBy: { occurredAt: "desc" },
-      take: 30,
-      include: { category: true, account: true, trade: { include: { holding: true } } },
-    });
-    context += "\nRECENT TRANSACTIONS:\n";
-    for (const t of txns) context += `- ${t.occurredAt.toISOString().slice(0, 10)} ${telegramTransactionTypeLabel(t)} ${t.amount} ${t.description ?? ""} [${t.category?.name ?? t.trade?.holding?.name ?? ""}]\n`;
-  } else {
-    // Same totals as the dashboard (skips investment flows and money lent or borrowed).
-    const month = await totalsForRange(rangeForKind("MONTH"));
-    const inc = month.income.toNumber(), exp = month.expense.toNumber();
-    context += `\nTHIS MONTH: Income=${inc.toFixed(0)}, Expenses=${exp.toFixed(0)}, Net=${(inc - exp).toFixed(0)}\n`;
-  }
-
   try {
-    let reply: string;
-    try {
-      reply = await cloudChat(
-        ai,
-        [
-          { role: "system", content: `You are Finarc AI, a personal finance assistant responding via Telegram. Rules:\n- Keep responses SHORT (max 3-4 lines)\n- Use plain text only, no markdown\n- Give direct numbers and facts\n- Don't explain what you can't do, just answer what you can\n- Format amounts clearly\n- If asked about investments, show: name, buy price, current value if available\n- Never say "based on the data provided" or similar filler\n\nUser's financial data:\n${context}` },
-          { role: "user", content: query },
-        ],
-        { maxTokens: 300, temperature: 0.7 },
-      );
-    } catch (e) {
-      console.error("Telegram AI error:", e);
-      await sendReply(botToken, chatId, "AI query failed.");
-      return;
-    }
-    await sendReply(botToken, chatId, reply || "No response");
-  } catch {
-    await sendReply(botToken, chatId, "Failed to get AI response.");
+    const answer = await askAssistant(settings, query, { history: await recall(), place: TELEGRAM_PLACE });
+    for (const id of answer.recorded) await replyAdded(botToken, chatId, id, currency);
+    const justSaved = answer.recorded.length > 0 && (answer.direct || /^\W*done\W*$/i.test(answer.reply));
+    if (!justSaved) await sendReply(botToken, chatId, answer.reply);
+    await remember({
+      question: query,
+      reply: justSaved ? "Saved." : answer.reply,
+      ...(answer.recorded.length > 0 ? { recorded: answer.recorded } : {}),
+    });
+  } catch (e) {
+    console.error("Telegram AI error:", e);
+    await sendReply(botToken, chatId, `Couldn't do that: ${e instanceof Error ? e.message : "the AI didn't answer"}`);
   }
-}
-
-function telegramTransactionTypeLabel(tx: { type: string; trade?: { action: string; holding: { type: string; assetClass: string } } | null }) {
-  if (tx.trade) {
-    if (tx.trade.holding.type === "PROVIDENT_FUND") return "INVESTMENT_PF";
-    if (tx.trade.holding.assetClass === "RECURRING_DEPOSIT") return "INVESTMENT_RD";
-    if (tx.trade.action === "DIVIDEND" || tx.trade.action === "INTEREST") return "INVESTMENT_INCOME";
-    if (tx.trade.action === "SELL" || tx.trade.action === "MATURITY") return "INVESTMENT_REDEMPTION";
-    return "INVESTMENT_BUY";
-  }
-  return tx.type;
 }

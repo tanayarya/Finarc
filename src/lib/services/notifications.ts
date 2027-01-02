@@ -127,7 +127,7 @@ export async function notifyCreditDue(): Promise<{ sent: boolean; message?: stri
 }
 
 function creditDueAlertMarker(accountId: string, dueDate: Date) {
-  return ["creditDue", accountId, dueDate.toISOString().slice(0, 10)].join(":");
+  return ["creditDue", accountId, financeDayKey(dueDate)].join(":");
 }
 
 // ─── Budget Exceeded ───────────────────────────────────────────────────
@@ -184,7 +184,7 @@ function budgetAlertMarker(progress: Awaited<ReturnType<typeof computeBudgetProg
     progress.budget.id,
     progress.budget.period,
     progress.status,
-    progress.periodStart.toISOString().slice(0, 10),
+    financeDayKey(progress.periodStart),
   ].join(":");
 }
 
@@ -199,7 +199,6 @@ export async function notifyRecurringDue(): Promise<{ sent: boolean; message?: s
   const { botToken, chatId, configured } = await getTelegramConfig();
   if (!configured) return { sent: false, message: "Telegram not configured" };
 
-  const tomorrow = addDays(new Date(), 1);
   const dayAfter = addDays(new Date(), 2);
 
   const rules = await prisma.recurringRule.findMany({

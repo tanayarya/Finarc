@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const BOT_COMMANDS = [
   { command: "add", description: "Add an expense: /add 450 food from HDFC" },
+  { command: "new", description: "Forget what we said and start fresh" },
   { command: "today", description: "Spent and earned today" },
   { command: "week", description: "The last 7 days" },
   { command: "month", description: "This month so far" },

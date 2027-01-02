@@ -76,12 +76,6 @@ export function useBudgets() {
   return useSWR<BudgetWithProgress[]>("/api/budgets");
 }
 
-export function useTransactions(query: string = "") {
-  return useSWR<{ items: TransactionRow[]; total: number; take: number; skip: number }>(
-    `/api/transactions${query ? `?${query}` : ""}`
-  );
-}
-
 export interface DashboardData {
   range: { kind: string; from: string; to: string; label: string };
   summary: {
@@ -137,6 +131,8 @@ export interface DashboardData {
     totalPnlPercent: number;
     holdingsCount: number;
     byType: Record<string, number>;
+    /** What was paid for it, without returns. */
+    investedByType: Record<string, number>;
   };
   maturedHoldings: Array<{
     id: string;

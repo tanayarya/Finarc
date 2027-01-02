@@ -1,34 +1,26 @@
 import { NextRequest } from "next/server";
 import { ok, handleError } from "@/lib/api";
-import { rangeForKind, previousRange, financeDayLabel, type DateRangeKind } from "@/lib/finance/dates";
-import { totalsForRange, categoryBreakdown } from "@/lib/finance/analytics";
+import { financeDayCount, previousRange, rangeFromParams } from "@/lib/finance/dates";
+import { categoryShares, flowsIn, loadFlows, summariseFlows } from "@/lib/finance/analytics";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const kind = (sp.get("kind") ?? "MONTH") as DateRangeKind;
-    const fromStr = sp.get("from");
-    const toStr = sp.get("to");
-    // Custom ranges used to be ignored here, so they always compared the last 30 days.
-    const range = rangeForKind(kind, {
-      from: fromStr ? new Date(fromStr) : undefined,
-      to: toStr ? new Date(toStr) : undefined,
-    });
+    const range = rangeFromParams(sp);
     const prev = previousRange(range);
     if (range.kind === "CUSTOM") {
-      const days = Math.round((range.to.getTime() - range.from.getTime()) / 86_400_000);
-      range.label = `${financeDayLabel(range.from)} – ${financeDayLabel(range.to)}`;
+      const days = financeDayCount(range.from, range.to);
       prev.label = days === 1 ? "The day before" : `The ${days} days before`;
     }
 
-    const [current, previous, currentCats, prevCats] = await Promise.all([
-      totalsForRange(range),
-      totalsForRange(prev),
-      categoryBreakdown(range),
-      categoryBreakdown(prev),
-    ]);
+    // The earlier period ends where this one starts, so one read covers both.
+    const { rows, dueLinks } = await loadFlows({ from: prev.from, to: range.to });
+    const currentRows = flowsIn(rows, range);
+    const previousRows = flowsIn(rows, prev);
+    const current = summariseFlows(currentRows, dueLinks);
+    const previous = summariseFlows(previousRows, dueLinks);
 
     return ok({
       current: {
@@ -39,7 +31,7 @@ export async function GET(req: NextRequest) {
         expense: current.expense.toFixed(2),
         net: current.net.toFixed(2),
         savingsRate: current.savingsRate,
-        categories: currentCats,
+        categories: categoryShares(currentRows, dueLinks),
       },
       previous: {
         label: prev.label,
@@ -49,7 +41,7 @@ export async function GET(req: NextRequest) {
         expense: previous.expense.toFixed(2),
         net: previous.net.toFixed(2),
         savingsRate: previous.savingsRate,
-        categories: prevCats,
+        categories: categoryShares(previousRows, dueLinks),
       },
     });
   } catch (e) {

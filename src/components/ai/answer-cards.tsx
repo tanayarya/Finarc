@@ -70,6 +70,12 @@ const CARDS: Record<
     Body: Investments,
     has: (d) => d.portfolio.holdingsCount > 0,
   },
+  invested: {
+    title: "Money invested",
+    href: "/investments",
+    Body: Invested,
+    has: (d) => d.portfolio.totalInvested > 0,
+  },
 };
 
 /** One picture in an answer, drawn from the same figures as the dashboard. */
@@ -421,9 +427,32 @@ const TYPE_LABELS: Record<string, string> = {
 };
 
 function Investments({ data }: CardProps) {
-  const money = useMoney();
   const p = data.portfolio;
-  const parts = Object.entries(p.byType)
+  return (
+    <PortfolioSplit
+      total={p.totalCurrentValue}
+      byType={p.byType}
+      badge={p.totalInvested > 0 ? <DeltaPill value={p.totalPnl / p.totalInvested} /> : null}
+    />
+  );
+}
+
+/** What was put in, and nothing about how it did. */
+function Invested({ data }: CardProps) {
+  return <PortfolioSplit total={data.portfolio.totalInvested} byType={data.portfolio.investedByType} />;
+}
+
+function PortfolioSplit({
+  total,
+  byType,
+  badge,
+}: {
+  total: number;
+  byType: Record<string, number>;
+  badge?: React.ReactNode;
+}) {
+  const money = useMoney();
+  const parts = Object.entries(byType)
     .filter(([, value]) => value > 0)
     .sort((a, b) => b[1] - a[1])
     .slice(0, 5)
@@ -436,8 +465,8 @@ function Investments({ data }: CardProps) {
   return (
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-end justify-between gap-2">
-        <Amount value={p.totalCurrentValue} className={BIG} fractionDigits={0} />
-        {p.totalInvested > 0 ? <DeltaPill value={p.totalPnl / p.totalInvested} /> : null}
+        <Amount value={total} className={BIG} fractionDigits={0} />
+        {badge}
       </div>
       <SplitBar parts={parts} />
       <div className="space-y-2">

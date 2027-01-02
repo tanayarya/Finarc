@@ -6,7 +6,8 @@ import {
   addWeeks,
   addMonths,
   addYears,
-  isAfter,
+  getDaysInMonth,
+  setDate,
 } from "date-fns";
 
 export type DateRangeKind = "WEEK" | "MONTH" | "YEAR" | "CUSTOM";
@@ -60,14 +61,32 @@ export function rangeForKind(
         kind,
         label: "This year",
       };
-    case "CUSTOM":
-      return {
-        from: custom?.from ? startOfFinanceDay(custom.from) : startOfFinanceDay(subDays(now, 30)),
-        to: custom?.to ? endOfFinanceDay(custom.to) : endOfFinanceDay(now),
-        kind,
-        label: "Custom range",
-      };
+    case "CUSTOM": {
+      const a = custom?.from ?? subDays(now, 30);
+      const b = custom?.to ?? now;
+      const from = startOfFinanceDay(a <= b ? a : b);
+      const to = endOfFinanceDay(a <= b ? b : a);
+      return { from, to, kind, label: financeRangeLabel(from, to) };
+    }
   }
+}
+
+const RANGE_KINDS: readonly string[] = ["WEEK", "MONTH", "YEAR", "CUSTOM"] satisfies DateRangeKind[];
+
+/** The range a request asks for with `kind`, `from` and `to`. An unknown kind means `fallback`. */
+export function rangeFromParams(params: URLSearchParams, fallback: DateRangeKind = "MONTH"): DateRange {
+  const kind = params.get("kind");
+  return rangeForKind(kind && RANGE_KINDS.includes(kind) ? (kind as DateRangeKind) : fallback, {
+    from: readDate(params.get("from")),
+    to: readDate(params.get("to")),
+  });
+}
+
+function readDate(value: string | null) {
+  if (!value) return undefined;
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) throw new Error("That date isn't valid");
+  return date;
 }
 
 export function previousRange(range: DateRange): DateRange {
@@ -115,11 +134,25 @@ export function previousRange(range: DateRange): DateRange {
   }
 }
 
+/**
+ * The next date of a repeating rule. `startedOn` brings a rule set for the 29th
+ * to 31st back to its day after a shorter month. Only a date resting on the end
+ * of its month is moved, so a rule that runs on another day by now stays there.
+ */
 export function nextOccurrence(
   current: Date,
   frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY",
-  interval = 1
+  interval = 1,
+  startedOn?: Date
 ): Date {
+  const next = step(current, frequency, interval);
+  if (!startedOn || (frequency !== "MONTHLY" && frequency !== "YEARLY")) return next;
+  const day = startedOn.getDate();
+  if (day <= current.getDate() || current.getDate() !== getDaysInMonth(current)) return next;
+  return setDate(next, Math.min(day, getDaysInMonth(next)));
+}
+
+function step(current: Date, frequency: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY", interval: number) {
   switch (frequency) {
     case "DAILY":
       return addDays(current, interval);
@@ -130,11 +163,6 @@ export function nextOccurrence(
     case "YEARLY":
       return addYears(current, interval);
   }
-}
-
-export function isUpcoming(date: Date, withinDays = 14) {
-  const now = new Date();
-  return isAfter(date, now) && date.getTime() - now.getTime() <= withinDays * 24 * 3600 * 1000;
 }
 
 export function startOfFinanceDay(date: Date) {
@@ -163,6 +191,39 @@ export function financeDayLabel(date: Date) {
 
 export function financeMonthLabel(date: Date) {
   return financeMonthFormatter.format(date);
+}
+
+/**
+ * A range in words, always with its year: "2025", "Mar 2026", "Nov 5, 2026",
+ * "Mar 10 – Apr 20, 2026". `short` leaves the days out, for narrow screens.
+ */
+export function financeRangeLabel(from: Date, to: Date, { short = false }: { short?: boolean } = {}) {
+  const a = financeParts(from);
+  const b = financeParts(to);
+  const wholeMonths = a.day === 1 && b.day === financeParts(financeDate(b.year, b.month + 1, 0)).day;
+  if (wholeMonths && a.month === 0 && b.month === 11) return a.year === b.year ? `${a.year}` : `${a.year} – ${b.year}`;
+  if (wholeMonths || short) {
+    const start = financeMonthLabel(from);
+    const end = financeMonthLabel(to);
+    if (start === end) return start;
+    return a.year === b.year ? `${start.slice(0, 3)} – ${end}` : `${start} – ${end}`;
+  }
+  const end = `${financeDayLabel(to)}, ${b.year}`;
+  if (financeDayKey(from) === financeDayKey(to)) return end;
+  return `${financeDayLabel(from)}${a.year === b.year ? "" : `, ${a.year}`} – ${end}`;
+}
+
+/**
+ * The finance day with the same date as a day picked on a calendar. Calendars
+ * hand back midnight where the browser is, which can be the day before in India.
+ */
+export function financeDayOf(picked: Date) {
+  return financeDate(picked.getFullYear(), picked.getMonth(), picked.getDate());
+}
+
+/** Days a range covers, counting both ends. */
+export function financeDayCount(from: Date, to: Date) {
+  return Math.round((startOfFinanceDay(to).getTime() - startOfFinanceDay(from).getTime()) / DAY_MS) + 1;
 }
 
 export function eachFinanceDay(from: Date, to: Date) {

@@ -66,7 +66,7 @@ export interface AccountHistory {
   accounts: Array<{ id: string; name: string; type?: string }>;
 }
 
-export type HistoryKind = "WEEK" | "MONTH" | "YEAR";
+export type HistoryKind = "WEEK" | "MONTH" | "YEAR" | "CUSTOM";
 
 /* ── The money buckets every report shares ───────────────────────────────── */
 
@@ -114,8 +114,9 @@ export function periodsOf(data: ReportData): { periods: Period[]; daily: boolean
   return { periods, daily };
 }
 
-/** Count of points in a W/M/Y history that are today or earlier. */
+/** Count of points in a W/M/Y history that are today or earlier. A chosen range already stops at today. */
 export function elapsedPoints(kind: HistoryKind, total: number, now = new Date()) {
+  if (kind === "CUSTOM") return total;
   let index: number;
   if (kind === "WEEK") {
     const monday = startOfWeek(now, { weekStartsOn: 1 });

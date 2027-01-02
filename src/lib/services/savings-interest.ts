@@ -11,6 +11,7 @@ import {
 import type { Account, SavingsInterestFrequency, Transaction } from "@prisma/client";
 
 import { applyTxnToBalance } from "@/lib/finance/balances";
+import { periodMarker, savedPeriodMarkers } from "@/lib/finance/period-markers";
 import { toMoney } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -38,12 +39,7 @@ export interface SavingsInterestReview {
 }
 
 export function savingsInterestMarker(accountId: string, periodStart: Date, periodEnd: Date) {
-  return [
-    MARKER_PREFIX,
-    accountId,
-    startOfDay(periodStart).toISOString().slice(0, 10),
-    startOfDay(periodEnd).toISOString().slice(0, 10),
-  ].join(":");
+  return periodMarker(MARKER_PREFIX, accountId, periodStart, periodEnd);
 }
 
 export function savingsInterestPeriod(
@@ -80,7 +76,11 @@ export async function computeSavingsInterest(
   const account = await prisma.account.findUnique({ where: { id: accountId } });
   if (!account) throw new Error("Account not found");
   if (account.type !== "SAVINGS") throw new Error("Savings interest can only be calculated for savings accounts");
+  return interestOn(account, periodStart, periodEnd, annualRate);
+}
 
+async function interestOn(account: Account, periodStart: Date, periodEnd: Date, annualRate: Decimal.Value) {
+  const accountId = account.id;
   const effectiveStart = isAfter(startOfDay(account.createdAt), startOfDay(periodStart))
     ? startOfDay(account.createdAt)
     : startOfDay(periodStart);
@@ -144,20 +144,20 @@ export async function pendingSavingsInterestReviews(today = new Date()): Promise
     orderBy: { name: "asc" },
   });
 
-  const reviews: SavingsInterestReview[] = [];
-  for (const account of accounts as AccountLite[]) {
-    if (!account.savingsInterestRate || account.savingsInterestRate.lte(0) || !account.savingsInterestFrequency) continue;
+  // Accounts don't depend on each other, so look at them together; the order by name stays.
+  const reviews = await Promise.all((accounts as AccountLite[]).map(async (account): Promise<SavingsInterestReview | null> => {
+    if (!account.savingsInterestRate || account.savingsInterestRate.lte(0) || !account.savingsInterestFrequency) return null;
     const period = savingsInterestPeriod(account.savingsInterestFrequency, today);
-    if (period.dueDate > today) continue;
-    const marker = savingsInterestMarker(account.id, period.periodStart, period.periodEnd);
+    if (period.dueDate > today) return null;
+    const saved = savedPeriodMarkers(MARKER_PREFIX, account.id, period.periodStart, period.periodEnd);
     const existing = await prisma.transaction.findFirst({
-      where: { accountId: account.id, notes: marker },
+      where: { accountId: account.id, notes: { in: saved } },
       select: { id: true },
     });
-    if (existing) continue;
-    const amount = await computeSavingsInterest(account.id, period.periodStart, period.periodEnd, account.savingsInterestRate);
-    if (amount.lte(0)) continue;
-    reviews.push({
+    if (existing) return null;
+    const amount = await interestOn(account, period.periodStart, period.periodEnd, account.savingsInterestRate);
+    if (amount.lte(0)) return null;
+    return {
       accountId: account.id,
       accountName: account.name,
       frequency: account.savingsInterestFrequency,
@@ -166,9 +166,9 @@ export async function pendingSavingsInterestReviews(today = new Date()): Promise
       periodEnd: period.periodEnd,
       dueDate: period.dueDate,
       amount,
-    });
-  }
-  return reviews;
+    };
+  }));
+  return reviews.filter((review) => review !== null);
 }
 
 export async function approveSavingsInterest(input: {
@@ -182,7 +182,8 @@ export async function approveSavingsInterest(input: {
   if (!account.savingsInterestRate) throw new Error("Savings interest rate is not configured");
 
   const marker = savingsInterestMarker(account.id, input.periodStart, input.periodEnd);
-  const existing = await prisma.transaction.findFirst({ where: { accountId: account.id, notes: marker } });
+  const saved = savedPeriodMarkers(MARKER_PREFIX, account.id, input.periodStart, input.periodEnd);
+  const existing = await prisma.transaction.findFirst({ where: { accountId: account.id, notes: { in: saved } } });
   if (existing) return existing;
 
   const expected = await computeSavingsInterest(account.id, input.periodStart, input.periodEnd, account.savingsInterestRate);

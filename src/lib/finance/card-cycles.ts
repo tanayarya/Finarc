@@ -225,9 +225,17 @@ export function buildCardReport(account: CardAccount, txns: CardTxn[], now = new
 }
 
 export async function loadCardReport(accountId: string, now = new Date()) {
-  const account = await prisma.account.findUnique({ where: { id: accountId } });
+  const [account, txns] = await Promise.all([
+    prisma.account.findUnique({ where: { id: accountId } }),
+    cardTransactions(accountId, now),
+  ]);
   if (!account || account.type !== "CREDIT") return null;
-  const txns = await prisma.transaction.findMany({
+  return buildCardReport(account, txns, now);
+}
+
+/** Everything that moved a card up to today, for `buildCardReport`. */
+export function cardTransactions(accountId: string, now: Date) {
+  return prisma.transaction.findMany({
     where: {
       occurredAt: { lte: endOfDay(now) },
       OR: [{ accountId }, { fromAccountId: accountId }, { toAccountId: accountId }],
@@ -243,7 +251,6 @@ export async function loadCardReport(accountId: string, now = new Date()) {
     },
     orderBy: { occurredAt: "asc" },
   });
-  return buildCardReport(account, txns, now);
 }
 
 export type CardReport = ReturnType<typeof buildCardReport>;

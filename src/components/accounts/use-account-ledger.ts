@@ -4,11 +4,8 @@ import * as React from "react";
 import useSWR from "swr";
 import type { AccountWithBalance, TransactionRow } from "@/hooks/use-data";
 import type { RangeValue } from "@/components/dashboard/range-picker";
-import { eachFinanceDay, financeDayKey, financeDayLabel, rangeForKind } from "@/lib/finance/dates";
+import { eachFinanceDay, financeDayKey, financeDayLabel, financeDayOf, rangeForKind } from "@/lib/finance/dates";
 import { classifyForAccount, isLiabilityType, type LedgerBucket } from "@/lib/finance/ledger-effect";
-
-/** Server page size cap for /api/transactions. */
-const PAGE = 500;
 
 export interface LedgerDay {
   key: string;
@@ -22,7 +19,7 @@ export interface LedgerDay {
 
 export interface AccountLedger {
   isLoading: boolean;
-  /** False when the period has more transactions than one page can replay. */
+  /** False when the period has more transactions than the server hands over at once. */
   complete: boolean;
   from: Date;
   to: Date;
@@ -49,14 +46,18 @@ export function useAccountLedger(
   range: RangeValue,
 ): AccountLedger {
   const { from, to } = React.useMemo(
-    () => rangeForKind(range.kind, { from: range.from, to: range.to }),
+    () =>
+      rangeForKind(range.kind, {
+        from: range.from && financeDayOf(range.from),
+        to: range.to && financeDayOf(range.to),
+      }),
     // Day-granular: re-derive only when the selection changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [range.kind, range.from?.getTime(), range.to?.getTime()],
   );
 
   const query = account
-    ? new URLSearchParams({ accountId: account.id, from: from.toISOString(), take: String(PAGE) }).toString()
+    ? new URLSearchParams({ accountId: account.id, from: from.toISOString(), view: "summary" }).toString()
     : "";
   const { data, isLoading } = useSWR<{ items: TransactionRow[]; total: number }>(
     account ? `/api/transactions?${query}` : null,

@@ -8,6 +8,27 @@ export class ApiError extends Error {
   }
 }
 
+interface Session {
+  authenticated: boolean;
+  /** "open" when the app has no PIN. */
+  method: string | null;
+}
+
+let opening: Promise<Session | null> | null = null;
+
+/**
+ * The session as the app opened, asked for once. Requests wait for it: sent
+ * beside it on a first visit they have no pass yet, get refused and go twice.
+ * Null when it couldn't be read.
+ */
+export function openingSession(): Promise<Session | null> {
+  opening ??= fetch("/api/auth/session")
+    .then((res) => res.json())
+    .then((body) => (body?.data as Session | undefined) ?? null)
+    .catch(() => null);
+  return opening;
+}
+
 let renewing: Promise<boolean> | null = null;
 
 /**
@@ -31,6 +52,7 @@ export async function fetcher<T = unknown>(input: string, init?: RequestInit): P
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
       ...init,
     });
+  if (!input.startsWith("/api/auth/")) await openingSession();
   let res = await send();
   // The pass ran out, say after the laptop slept. The request never reached the app, so it is safe to repeat.
   if (res.status === 401 && !input.startsWith("/api/auth/") && (await renewSession())) res = await send();

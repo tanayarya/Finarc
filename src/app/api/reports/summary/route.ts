@@ -1,51 +1,34 @@
 import { NextRequest } from "next/server";
 import { ok, handleError } from "@/lib/api";
-import { rangeForKind, type DateRangeKind } from "@/lib/finance/dates";
-import {
-  totalsForRange,
-  incomeExpenseSeries,
-  categoryBreakdown,
-} from "@/lib/finance/analytics";
-import { prisma } from "@/lib/prisma";
-import { computeBudgetProgress } from "@/lib/finance/budgets";
+import { rangeFromParams } from "@/lib/finance/dates";
+import { categoryShares, flowOf, flowSeries, loadFlows, summariseFlows } from "@/lib/finance/analytics";
 import { readDueLinks } from "@/lib/finance/due-links";
+import { loadRefs } from "@/lib/services/record-refs";
+import { computeBudgetProgress } from "@/lib/finance/budgets";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const kind = (sp.get("kind") ?? "MONTH") as DateRangeKind;
-    const fromStr = sp.get("from");
-    const toStr = sp.get("to");
-    const range = rangeForKind(kind, {
-      from: fromStr ? new Date(fromStr) : undefined,
-      to: toStr ? new Date(toStr) : undefined,
-    });
+    const range = rangeFromParams(sp);
 
-    const [totals, series, byCategory, budgets, byAccount, dueLinks] = await Promise.all([
-      totalsForRange(range),
-      incomeExpenseSeries(range),
-      categoryBreakdown(range),
-      computeBudgetProgress(),
-      prisma.transaction.findMany({
-        where: { occurredAt: { gte: range.from, lte: range.to }, accountId: { not: null } },
-        select: { id: true, accountId: true, type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
-      }),
-      readDueLinks(),
+    const shared = { refs: loadRefs(), dueLinks: readDueLinks() };
+    const [{ rows, dueLinks }, budgets, refs] = await Promise.all([
+      loadFlows(range, shared),
+      computeBudgetProgress(new Date(), shared),
+      shared.refs,
     ]);
-
-    const accounts = await prisma.account.findMany({ where: { archived: false } });
-    const accountMap = new Map(accounts.map((a) => [a.id, a]));
+    const totals = summariseFlows(rows, dueLinks);
+    const accountMap = new Map([...refs.accounts].filter(([, a]) => !a.archived));
 
     const accountPerformance = Array.from(
-      byAccount.reduce<Map<string, { income: number; expense: number }>>((acc, row) => {
-        if (row.trade || dueLinks.has(row.id)) return acc;
-        const id = row.accountId!;
-        const cur = acc.get(id) ?? { income: 0, expense: 0 };
-        if (row.type === "INCOME" && row.account?.type !== "CREDIT") cur.income += Number(row.amount);
-        if (row.type === "EXPENSE") cur.expense += Number(row.amount);
-        acc.set(id, cur);
+      rows.reduce<Map<string, { income: number; expense: number }>>((acc, row) => {
+        if (!row.accountId || row.trade || dueLinks.has(row.id)) return acc;
+        const cur = acc.get(row.accountId) ?? { income: 0, expense: 0 };
+        const flow = flowOf(row, dueLinks);
+        if (flow) cur[flow] += Number(row.amount);
+        acc.set(row.accountId, cur);
         return acc;
       }, new Map())
     ).map(([id, v]) => {
@@ -68,8 +51,8 @@ export async function GET(req: NextRequest) {
         net: totals.net.toFixed(2),
         savingsRate: totals.savingsRate,
       },
-      series,
-      categoryBreakdown: byCategory,
+      series: flowSeries(range, rows, dueLinks),
+      categoryBreakdown: categoryShares(rows, dueLinks),
       accountPerformance,
       budgets: budgets.map((p) => ({
         id: p.budget.id,

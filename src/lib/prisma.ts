@@ -1,3 +1,4 @@
+import "@/lib/server-time-zone";
 import { PrismaClient } from "@prisma/client";
 
 const globalForPrisma = globalThis as unknown as {

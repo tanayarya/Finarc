@@ -149,6 +149,7 @@ The lock lives in `src/lib/services/app-lock.ts`. Read it before changing anythi
 
 - **New installs have no login.** The owner can set a six-digit PIN in Settings → Security.
 - **Older installs stay locked.** They used `123456` by default without storing it. If an install has data and no recorded choice, that PIN is stored once and the app stays locked.
+- **The PIN is kept as a salted scrypt hash** (`services/pin-hash.ts`). One saved as plain digits by an older version or an old backup is replaced the first time it is read.
 - **Locked means a `pin` row exists.** `appLock = "off"` records that being open was chosen.
 - **If the database can't be read, the app stays locked.**
 - **Sessions** are signed cookies checked in the middleware. With a PIN they last 12 hours. Without one, every visitor gets a 15-minute "open" pass that the page renews while in use.
@@ -168,18 +169,28 @@ Other protection: vault files are encrypted with AES, using `FINARC_DOCUMENT_SEC
 | `flight.tsx` | Opening and closing motion |
 | `mascot.tsx` | The character. Its images are in `public/mascot`, rendered from the 3D shapes in `scripts/mascot` |
 | `digits.tsx` | The number chart while waiting, and text that settles out of digits |
-| `answer-cards.tsx` | Eight cards drawn from the app's data |
+| `answer-cards.tsx` | Nine cards drawn from the app's data |
+| `entry-card.tsx` | An entry the assistant saved, with category, account, Undo and Edit |
+| `src/lib/chat-memory.ts` | Keeps the conversation for this tab |
 | `src/lib/briefing.ts` | Chooses the opening line, and the shape of the hill |
 | `src/lib/ai-cards.ts` | Reads the model's reply and picks cards |
-| `src/lib/ai-models.ts`, `services/ai.ts` | Providers, model lists, calls |
-| `src/app/api/ai/chat/route.ts` | Builds the prompt and answers |
+| `src/lib/ai-check.ts`, `ai-release.ts` | Check every amount against the data, and let checked sentences through as they are written |
+| `services/assistant.ts` | The instructions and the whole path from question to answer. The app and the bot share it |
+| `services/ai-facts.ts` | What the model is told, and what it can look up |
+| `services/ai-record.ts` | Saving, changing and removing entries, with their limits |
+| `services/ai-talk.ts` | The conversation with OpenAI, Gemini or Ollama, lookups included |
+| `src/lib/ai-models.ts`, `services/ai.ts` | Providers, model lists, single calls |
+| `src/app/api/ai/chat/route.ts` | The endpoint; streams when asked to |
 
 **How an answer is made**
-1. The question goes to `/api/ai/chat`, which adds a text summary of the owner's data.
-2. The model replies in plain text and ends with `SHOW: name` to choose up to two cards.
-3. `readReply` removes that line. `shapeReply` turns the rest into a lead sentence, notes and rows.
-4. The browser draws the cards from `/api/dashboard`, never from the model's text.
-5. If the AI can't be reached, cards are chosen from the words in the question, so the person still gets an answer.
+1. The question goes to `/api/ai/chat` with the last 12 questions and answers.
+2. The server adds a snapshot of the figures: accounts, investments with what was paid kept apart from what they are worth, 12 months of income and spending, budgets, bills ahead.
+3. For anything else the model calls read-only lookups, such as `money_flow` or `find_transactions`.
+4. Every amount in the reply must be in the data, or be a plain sum of amounts that are. If one isn't, the model is asked once to look again. Nothing unchecked is shown while the answer is being written.
+5. The reply ends with `NEXT:` (questions to tap) and `SHOW:` (up to two cards). `readReply` removes both. The browser draws the cards from `/api/dashboard`, never from the model's text.
+6. If the AI can't be reached, cards are chosen from the words in the question, so the person still gets an answer.
+
+**Recording.** "250 coffee, HDFC card" is saved at once, through `createTransaction` like everything else, and shown with Undo and Edit. Nothing asks to confirm, so the limits are in code: only an amount the person wrote, no future days, never twice for one message, and only entries of the same conversation can be changed by asking.
 
 **Opening line, in order:** a bill due by tomorrow, a budget that is over, a budget near its limit, how the month is going, nothing recorded yet, no accounts yet.
 
@@ -187,23 +198,19 @@ Other protection: vault files are encrypted with AES, using `FINARC_DOCUMENT_SEC
 
 **Providers:** OpenAI, Gemini and Ollama. Model lists come live from the provider once a key is saved. Ollama must be reachable from the server, so it doesn't work from Vercel unless exposed.
 
-**Privacy setting:** by default the AI sees balances, budget limits, holdings and monthly totals. "Share full transaction details" adds the last 50 transactions.
+**Privacy setting:** by default the AI sees balances, holdings, budgets, upcoming bills, and totals by month and category. "Share full transaction details" also lets it look up single transactions and the names of people money was lent to. Earlier questions and answers in a conversation go along with each new one. OpenAI is asked not to store anything.
 
-**Known limits** (the plan to fix them is in NEXT-VERSION.md)
-- Each question stands alone. It doesn't remember the one before.
-- It is given budget limits but not what has been spent, and not categories or upcoming bills, so its sentences can be weaker than the cards beside them.
-- The conversation is lost on reload.
-- It can't record anything.
+**Known limits**
+- The conversation is kept for one browser tab and goes when it closes.
+- Money lent or borrowed can't be recorded by chat.
 
 ## 9. Telegram bot
 
 Works without AI: `/add`, `/transfer`, `/paycard`, `/lent`, `/borrowed`, `/got`, `/repaid`, `/undo`, `/today`, `/week`, `/month`, `/balance`, `/card`, `/budget`, `/dues`. Replies have buttons to change the category or account, or undo.
 
-With an AI key: plain sentences, photos of bills, and `/ask`.
+With an AI key: plain sentences that record or ask, and photos of bills. It is the same assistant as in the app. It remembers the last 8 messages for 6 hours, so "make it 300" or "and last month?" work; `/new` forgets them. A message Telegram sends twice is handled once.
 
 It also sends reminders: card dues, budgets, recurring payments, dues, low balance, a weekly summary, market news and IPOs. Each can be turned off.
-
-The entry code in `src/lib/telegram` is a good base for letting the in-app assistant record things.
 
 ## 10. Deploying
 
@@ -249,7 +256,7 @@ Good to know:
 Real, checked in the code, not yet fixed:
 
 1. **Docker installs get no tables** (section 10).
-2. **The PIN and API keys are stored as plain text** in `AppSetting`, and a backup file contains them. Treat backups as secret.
+2. **API keys are stored as plain text** in `AppSetting`, and a backup file contains them. Treat backups as secret. The PIN is hashed, but six digits can be found by trying them all, given time.
 3. **India time is fixed.** For someone elsewhere, days change at the wrong hour.
 4. **Backups are one response.** Vercel limits these to about 4.5 MB, so a vault with many files can fail to export.
 5. **Vault files without `FINARC_DOCUMENT_SECRET`** are tied to the database address. Changing it makes them unreadable.

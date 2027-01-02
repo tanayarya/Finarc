@@ -5,7 +5,8 @@ import { eachFinanceDay, endOfFinanceDay, financeDayKey } from "@/lib/finance/da
 import { readDueLinks } from "@/lib/finance/due-links";
 import { balancesAtCutoffs } from "@/lib/finance/history";
 import { usualSpending } from "@/lib/finance/usual-spending";
-import { collectCommitments } from "@/lib/services/commitment-forecast";
+import { balanceFrom, ledgerSums } from "@/lib/finance/balances";
+import { collectCommitments, USUAL_LOOKBACK_DAYS } from "@/lib/services/commitment-forecast";
 import { ZERO } from "@/lib/money";
 import { prisma } from "@/lib/prisma";
 
@@ -27,13 +28,14 @@ export interface BalanceForecast {
 
 /** Read-only: recent cash balance and where it is heading over the next 90 days. */
 export async function getBalanceForecast(): Promise<BalanceForecast> {
-  const { today, horizonDays, liquidBalances, liquidBalance, creditAccounts, events } = await collectCommitments();
   const now = new Date();
-  const liquidIds = new Set(liquidBalances.map(({ account }) => account.id));
-
-  const [txns, dueLinks] = await Promise.all([
+  // Far enough back for the history drawn and the usual spending; older rows arrive as sums.
+  const recent = subDays(now, USUAL_LOOKBACK_DAYS);
+  const [commitments, before, txns, firstRow, dueLinks] = await Promise.all([
+    collectCommitments(),
+    ledgerSums({ occurredAt: { lt: recent } }),
     prisma.transaction.findMany({
-      where: { occurredAt: { lte: endOfFinanceDay(now) } },
+      where: { occurredAt: { gte: recent, lte: endOfFinanceDay(now) } },
       select: {
         id: true,
         type: true,
@@ -47,14 +49,21 @@ export async function getBalanceForecast(): Promise<BalanceForecast> {
       },
       orderBy: { occurredAt: "asc" },
     }),
+    prisma.transaction.findFirst({
+      where: { occurredAt: { lte: endOfFinanceDay(now) } },
+      orderBy: { occurredAt: "asc" },
+      select: { occurredAt: true },
+    }),
     readDueLinks(),
   ]);
+  const { today, horizonDays, liquidBalances, liquidBalance, creditAccounts, events } = commitments;
+  const liquidIds = new Set(liquidBalances.map(({ account }) => account.id));
 
   /* The last few weeks, as they happened. */
   const pastDays = eachFinanceDay(subDays(today, HISTORY_DAYS), today);
-  const accounts = liquidBalances.map(({ account }) => account);
+  const accounts = liquidBalances.map(({ account }) => ({ ...account, openingBalance: balanceFrom(account, before) }));
   const balances = balancesAtCutoffs(accounts, txns, pastDays.map(endOfFinanceDay));
-  const firstTxn = txns[0]?.occurredAt ?? null;
+  const firstTxn = firstRow?.occurredAt ?? null;
   const history = pastDays
     .map((day, i) => ({
       date: financeDayKey(day),

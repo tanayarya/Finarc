@@ -7,6 +7,7 @@ import { LogOut, Moon, Search, Sun } from "lucide-react";
 import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { forgetChat } from "@/lib/chat-memory";
 import { cn } from "@/lib/utils";
 import { useAppLock } from "@/components/auth/app-lock";
 import { isNavActive, navItems } from "./nav-config";
@@ -110,6 +111,7 @@ function LogoutButton() {
           onClick={async () => {
             await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
             sessionStorage.removeItem("finarc_auth");
+            forgetChat();
             window.location.reload();
           }}
         >

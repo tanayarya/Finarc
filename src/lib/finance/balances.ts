@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { Decimal } from "decimal.js";
 import { add, sub, toMoney, ZERO, type Money } from "@/lib/money";
-import type { Account, AccountType, Transaction } from "@prisma/client";
+import type { Account, AccountType, Prisma, Transaction } from "@prisma/client";
 
 /**
  * Ledger-style balance computation.
@@ -85,60 +85,82 @@ export function applyTxnToBalance(
   return current;
 }
 
+/**
+ * The ledger added up by the database: one row for each kind of movement between
+ * the same accounts, however many transactions there are. A balance only ever
+ * adds and subtracts amounts, so these rows give the same result as the ledger.
+ */
+export async function ledgerSums(where?: Prisma.TransactionWhereInput): Promise<TxnLite[]> {
+  const groups = await prisma.transaction.groupBy({
+    by: ["type", "accountId", "fromAccountId", "toAccountId"],
+    where,
+    _sum: { amount: true },
+  });
+  return groups.flatMap(({ _sum, ...group }) => (_sum.amount === null ? [] : [{ ...group, amount: _sum.amount }]));
+}
+
+export function balanceFrom(account: Pick<Account, "id" | "type" | "openingBalance">, rows: TxnLite[]): Money {
+  return rows.reduce((balance, t) => applyTxnToBalance(account, balance, t), toMoney(account.openingBalance));
+}
+
+/** Transactions that touch an account, whichever side it is on. */
+export const touching = (accountId: string) => ({
+  OR: [{ accountId }, { fromAccountId: accountId }, { toAccountId: accountId }],
+});
+
 export async function computeAccountBalance(
   accountId: string,
   asOf?: Date
 ): Promise<Decimal> {
-  const account = await prisma.account.findUnique({ where: { id: accountId } });
+  const [account, sums] = await Promise.all([
+    prisma.account.findUnique({ where: { id: accountId } }),
+    ledgerSums({ ...touching(accountId), ...(asOf ? { occurredAt: { lte: asOf } } : {}) }),
+  ]);
   if (!account) throw new Error("Account not found");
-
-  const txns = await prisma.transaction.findMany({
-    where: {
-      OR: [
-        { accountId },
-        { fromAccountId: accountId },
-        { toAccountId: accountId },
-      ],
-      ...(asOf ? { occurredAt: { lte: asOf } } : {}),
-    },
-    select: {
-      type: true,
-      amount: true,
-      accountId: true,
-      fromAccountId: true,
-      toAccountId: true,
-    },
-  });
-
-  let balance = toMoney(account.openingBalance);
-  for (const t of txns) {
-    balance = applyTxnToBalance(account, balance, t);
-  }
-  return balance;
+  return balanceFrom(account, sums);
 }
 
 export async function computeAllBalances(asOf?: Date) {
-  const accounts = await prisma.account.findMany({
-    where: { archived: false },
-    orderBy: [{ type: "asc" }, { createdAt: "asc" }],
-  });
+  const [accounts, sums] = await Promise.all([
+    prisma.account.findMany({
+      where: { archived: false },
+      orderBy: [{ type: "asc" }, { createdAt: "asc" }],
+    }),
+    ledgerSums(asOf ? { occurredAt: { lte: asOf } } : undefined),
+  ]);
+  return accounts.map((account) => ({ account, balance: balanceFrom(account, sums) }));
+}
 
-  const txns = await prisma.transaction.findMany({
-    where: asOf ? { occurredAt: { lte: asOf } } : undefined,
-    select: {
-      type: true,
-      amount: true,
-      accountId: true,
-      fromAccountId: true,
-      toAccountId: true,
-    },
-  });
+const LEDGER_SELECT = {
+  type: true,
+  amount: true,
+  accountId: true,
+  fromAccountId: true,
+  toAccountId: true,
+  occurredAt: true,
+} satisfies Prisma.TransactionSelect;
 
-  return accounts.map((account) => {
-    let balance = toMoney(account.openingBalance);
-    for (const t of txns) balance = applyTxnToBalance(account, balance, t);
-    return { account, balance };
-  });
+/**
+ * What is needed to read balances from `first` to `last`: everything up to
+ * `first` as sums, and each transaction after it, oldest first.
+ */
+export async function ledgerBetween(first: Date, last: Date, where?: Prisma.TransactionWhereInput) {
+  const [before, txns] = await Promise.all([
+    ledgerSums({ ...where, occurredAt: { lte: first } }),
+    prisma.transaction.findMany({
+      where: { ...where, occurredAt: { gt: first, lte: last } },
+      select: LEDGER_SELECT,
+      orderBy: { occurredAt: "asc" },
+    }),
+  ]);
+  return {
+    txns,
+    /** The account as if it had been opened at `first`, with the balance it had then. */
+    startingAt: <T extends Pick<Account, "id" | "type" | "openingBalance">>(account: T) => ({
+      ...account,
+      openingBalance: balanceFrom(account, before),
+    }),
+  };
 }
 
 export interface NetWorthBreakdown {

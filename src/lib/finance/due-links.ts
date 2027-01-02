@@ -36,8 +36,3 @@ export async function linkDueTransaction(transactionId: string, dueId: string) {
   const value = JSON.stringify(Object.fromEntries(links));
   await prisma.appSetting.upsert({ where: { key: KEY }, update: { value }, create: { key: KEY, value } });
 }
-
-/** True when the transaction is part of a loan to or from someone (see above). */
-export function isDueMovement(links: DueLinks, transactionId: string) {
-  return links.has(transactionId);
-}

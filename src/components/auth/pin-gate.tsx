@@ -6,6 +6,7 @@ import { useSWRConfig } from "swr";
 import { motion, useAnimationControls } from "motion/react";
 import { Delete, KeyRound, Loader2 } from "lucide-react";
 import { Logo } from "@/components/kit/logo";
+import { openingSession } from "@/lib/fetcher";
 import { cn } from "@/lib/utils";
 import { haptic } from "@/lib/haptics";
 import { LockContext, useOpenPass } from "./app-lock";
@@ -39,11 +40,10 @@ export function PinGate({ children }: Props) {
   React.useEffect(() => {
     async function checkSession() {
       try {
-        const sessionRes = await fetch("/api/auth/session");
-        const sessionBody = await sessionRes.json().catch(() => ({}));
-        if (sessionBody?.data?.authenticated) {
+        const session = await openingSession();
+        if (session?.authenticated) {
           sessionStorage.setItem(SESSION_KEY, "true");
-          setOpen(sessionBody.data.method === "open");
+          setOpen(session.method === "open");
           setAuthenticated(true);
           return;
         }

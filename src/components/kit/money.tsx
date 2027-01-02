@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import NumberFlow, { type Format } from "@number-flow/react";
+import NumberFlow, { type Format, type NumberFlowElement } from "@number-flow/react";
 import { rollTicks } from "@/lib/haptics";
 import { useReducedMotion } from "motion/react";
 import { Eye, EyeOff } from "lucide-react";
@@ -106,24 +106,42 @@ const ROLL = { duration: 750, easing: "cubic-bezier(0.22, 1, 0.36, 1)" };
 /** Ratchet ticks while figures roll (Android only; one burst per page update). */
 const onRollStart = () => rollTicks(ROLL.duration);
 
+/** Nothing to see: further than this outside the window, or not displayed at all. */
+const OFF_SCREEN = 120;
+function isOffScreen(el: HTMLElement | null) {
+  if (!el) return false;
+  const box = el.getBoundingClientRect();
+  if (box.width === 0 && box.height === 0) return true;
+  return box.top > window.innerHeight + OFF_SCREEN || box.bottom < -OFF_SCREEN;
+}
+
 /**
  * Starts at 0 and settles on `value`, so figures roll up when a widget lands
- * and roll between values when the data changes.
+ * and roll between values when the data changes. Rolling measures every digit,
+ * so a figure that is off screen goes straight to its value instead.
  */
-function useRolledValue(value: number, rollIn: boolean, delay: number) {
+function useRolledValue(ref: React.RefObject<HTMLElement>, value: number, rollIn: boolean, delay: number) {
   const reduce = useReducedMotion();
   const [shown, setShown] = React.useState(rollIn && !reduce ? 0 : value);
-  React.useEffect(() => {
+  const [animated, setAnimated] = React.useState(true);
+  useIsomorphicLayoutEffect(() => {
     if (!rollIn || reduce) {
       setShown(value);
       return;
+    }
+    if (isOffScreen(ref.current)) {
+      setAnimated(false);
+      setShown(value);
+      // Ready to roll again at the next change, by when it may have been scrolled to.
+      const timer = window.setTimeout(() => setAnimated(true), 0);
+      return () => window.clearTimeout(timer);
     }
     const timer = window.setTimeout(() => setShown(value), delay * 1000);
     return () => window.clearTimeout(timer);
     // Only the first change waits for the entrance delay.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value]);
-  return shown;
+  return { shown, animated };
 }
 
 export interface AmountProps {
@@ -162,7 +180,6 @@ export function Amount({
   const locale = meta?.locale ?? money.locale;
   const digits = fractionDigits ?? (code === "JPY" ? 0 : money.digits);
   const num = toNumber(value);
-  const shown = useRolledValue(num, rollIn, delay);
 
   const standard = React.useMemo<Format>(
     () => ({
@@ -181,6 +198,7 @@ export function Amount({
   const fullText = React.useMemo(() => new Intl.NumberFormat(locale, standard).format(num), [locale, standard, num]);
 
   const boxRef = React.useRef<HTMLSpanElement>(null);
+  const { shown, animated } = useRolledValue(boxRef, num, rollIn, delay);
   const measureRef = React.useRef<HTMLSpanElement>(null);
   const [overflow, setOverflow] = React.useState(false);
 
@@ -220,6 +238,7 @@ export function Amount({
       ) : (
         <NumberFlow
           value={shown}
+          animated={animated}
           format={useCompact ? compact : standard}
           locales={locale}
           transformTiming={ROLL}
@@ -249,10 +268,13 @@ export function Num({
   prefix?: string;
   suffix?: string;
 }) {
-  const shown = useRolledValue(Number.isFinite(value) ? value : 0, rollIn, delay);
+  const ref = React.useRef<NumberFlowElement>(null);
+  const { shown, animated } = useRolledValue(ref, Number.isFinite(value) ? value : 0, rollIn, delay);
   return (
     <NumberFlow
+      ref={ref}
       value={shown}
+      animated={animated}
       format={format}
       prefix={prefix}
       suffix={suffix}

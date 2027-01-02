@@ -8,6 +8,7 @@ import { Amount, Masked, useMoney, usePrivacy } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { DriverFan, type FanPoint } from "@/components/charts/driver-fan";
 import { EmptyState } from "@/components/ui/empty-state";
+import { buildRangeQuery, customSpan, type RangeValue } from "@/components/dashboard/range-picker";
 import { cn } from "@/lib/utils";
 import { BUCKET } from "./report-data";
 
@@ -18,10 +19,22 @@ const CAUSES = [
 ] as const;
 
 /** Why net worth moved: money kept, investments growing, loans shrinking. */
-export function DriversCard({ index = 0, className }: { index?: number; className?: string }) {
+export function DriversCard({
+  range,
+  index = 0,
+  className,
+}: {
+  range: RangeValue;
+  index?: number;
+  className?: string;
+}) {
+  const span = customSpan(range);
   const money = useMoney();
   const { hidden } = usePrivacy();
-  const { data, error } = useSWR<WealthDrivers>("/api/reports/networth-drivers");
+  const { data, error } = useSWR<WealthDrivers>(
+    `/api/reports/networth-drivers${span ? `?${buildRangeQuery(range)}` : ""}`,
+    { keepPreviousData: true },
+  );
   const [active, setActive] = React.useState<number | null>(null);
 
   const points = React.useMemo<FanPoint[]>(
@@ -36,7 +49,8 @@ export function DriversCard({ index = 0, className }: { index?: number; classNam
   );
   if (error && !data) return null;
 
-  const point = points[active ?? points.length - 1];
+  // A point picked in a longer range may be gone in this one.
+  const point = points[active ?? points.length - 1] ?? points[points.length - 1];
   const sign = (v: number) => (v > 0 ? "+" : v < 0 ? "−" : "");
   // A cause that never moved (no loans, no investments) is left out.
   const causes = CAUSES.filter((c) => points.some((p) => Math.abs(p.values[c.key]) >= 1));
@@ -65,7 +79,11 @@ export function DriversCard({ index = 0, className }: { index?: number; classNam
         <div className="mt-5 grid gap-x-8 gap-y-5 @3xl:grid-cols-[230px_minmax(0,1fr)]">
           <div className="min-w-0">
             <p className="text-xs text-muted-foreground">
-              {active !== null ? `By ${point.label}` : `Change in ${points.length - 1} month${points.length === 2 ? "" : "s"}`}
+              {active !== null
+                ? `By ${point.label}`
+                : span
+                  ? `Change since ${points[0].label}`
+                  : `Change in ${points.length - 1} month${points.length === 2 ? "" : "s"}`}
             </p>
             <Amount
               value={point.total}

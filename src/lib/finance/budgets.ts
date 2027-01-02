@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/prisma";
+import { loadRefs, type SharedReads } from "@/lib/services/record-refs";
 import { readDueLinks } from "./due-links";
 import { add, ratio, sub, toMoney, ZERO, type Money } from "@/lib/money";
 import { startOfWeek, endOfWeek, startOfMonth, endOfMonth, startOfYear, endOfYear } from "date-fns";
@@ -38,12 +39,15 @@ export function classifyStatus(usage: number): BudgetStatus {
 }
 
 export async function computeBudgetProgress(
-  anchor: Date = new Date()
+  anchor: Date = new Date(),
+  shared: Partial<SharedReads> = {},
 ): Promise<BudgetProgress[]> {
-  const budgets = await prisma.budget.findMany({
-    where: { archived: false },
-    include: { category: true },
-  });
+  const [plain, { categories }, dueLinks] = await Promise.all([
+    prisma.budget.findMany({ where: { archived: false } }),
+    shared.refs ?? loadRefs(),
+    shared.dueLinks ?? readDueLinks(),
+  ]);
+  const budgets = plain.map((budget) => ({ ...budget, category: categories.get(budget.categoryId)! }));
 
   if (budgets.length === 0) return [];
 
@@ -60,18 +64,15 @@ export async function computeBudgetProgress(
 
   // Fetch the needed expense rows once. The former per-budget query pattern
   // becomes noticeably slow across a remote serverless database connection.
-  const [rows, dueLinks] = await Promise.all([
-    prisma.transaction.findMany({
-      where: {
-        type: "EXPENSE",
-        categoryId: { in: budgets.map((budget) => budget.categoryId) },
-        occurredAt: { gte: rangeStart, lte: rangeEnd },
-        trade: null,
-      },
-      select: { id: true, amount: true, categoryId: true, occurredAt: true },
-    }),
-    readDueLinks(),
-  ]);
+  const rows = await prisma.transaction.findMany({
+    where: {
+      type: "EXPENSE",
+      categoryId: { in: budgets.map((budget) => budget.categoryId) },
+      occurredAt: { gte: rangeStart, lte: rangeEnd },
+      trade: null,
+    },
+    select: { id: true, amount: true, categoryId: true, occurredAt: true },
+  });
   // A loan repaid to someone is not spending, even if it was given a category.
   const expenses = rows.filter((row) => !dueLinks.has(row.id));
 

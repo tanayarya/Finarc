@@ -24,7 +24,7 @@ export function occurrencesBetween(
       const skipped = rule.skippedDates.some((s) => isSameDay(s, cursor));
       if (!skipped) out.push(new Date(cursor));
     }
-    cursor = nextOccurrence(cursor, rule.frequency, rule.interval);
+    cursor = nextOccurrence(cursor, rule.frequency, rule.interval, rule.startDate);
     guard += 1;
   }
   return out;
@@ -39,7 +39,6 @@ export async function upcomingRecurring(
 ): Promise<Array<{ rule: RecurringRule; date: Date }>> {
   const rules = await prisma.recurringRule.findMany({
     where: { status: "ACTIVE" },
-    include: { account: true, toAccount: true, category: true },
   });
   const items: Array<{ rule: RecurringRule; date: Date }> = [];
   for (const rule of rules) {

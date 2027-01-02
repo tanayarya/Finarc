@@ -17,18 +17,51 @@ import {
   subMonths,
 } from "date-fns";
 import { ZERO } from "@/lib/money";
-import { isAsset } from "@/lib/finance/balances";
-import { financeDayKey } from "@/lib/finance/dates";
+import { isAsset, ledgerBetween } from "@/lib/finance/balances";
+import {
+  eachFinanceDay,
+  eachFinanceMonth,
+  endOfFinanceDay,
+  financeDayCount,
+  financeDayKey,
+  financeDayLabel,
+  financeMonthKey,
+  financeMonthLabel,
+  financeMonthRange,
+  type DateRange,
+} from "@/lib/finance/dates";
 import { anchorSnapshot, balancesAtCutoffs, heldShareAt, snapshotKey } from "@/lib/finance/history";
 import { currentHoldingValue } from "@/lib/services/investments";
-
-export type HistoryKind = "WEEK" | "MONTH" | "YEAR";
 
 /** Month-end cut-offs for the last 12 months: a year ago up to today. */
 export function rollingYear(now = new Date()) {
   const points = eachMonthOfInterval({ start: startOfMonth(subMonths(now, 12)), end: startOfMonth(now) });
   const today = endOfDay(now);
   return { points, cutoffs: points.map((point) => (endOfMonth(point) < today ? endOfMonth(point) : today)) };
+}
+
+/** Up to this many days a chosen range is drawn day by day, past it by month. */
+const DAILY_POINTS = 92;
+
+interface HistoryPoint {
+  at: Date;
+  /** The point reads balances at this moment. */
+  cutoff: Date;
+  label: string;
+}
+
+/** Points across a chosen range, stopping at today: nothing is known after that. */
+export function customPoints(range: Pick<DateRange, "from" | "to">, now = new Date()): HistoryPoint[] {
+  const today = endOfFinanceDay(now);
+  const end = range.from <= today && range.to > today ? today : range.to;
+  if (financeDayCount(range.from, end) <= DAILY_POINTS) {
+    return eachFinanceDay(range.from, end).map((at) => ({ at, cutoff: endOfFinanceDay(at), label: financeDayLabel(at) }));
+  }
+  return eachFinanceMonth(range.from, end).map((at) => {
+    const [year, month] = financeMonthKey(at).split("-").map(Number);
+    const monthEnd = financeMonthRange(year, month - 1).to;
+    return { at, cutoff: monthEnd < end ? monthEnd : end, label: financeMonthLabel(at) };
+  });
 }
 
 const INVESTMENT_FILTERS = ["STOCKS", "MF", "BONDS", "FD", "PF", "GOLD"];
@@ -38,12 +71,23 @@ export type InvestmentSource = "live" | "snapshot" | "estimate";
 
 /* ── Net worth ────────────────────────────────────────────────────────────── */
 
-export async function buildNetWorthHistory(kind: string, filter: string, now = new Date()) {
+/** `custom` draws that range instead of the one `kind` names. */
+export async function buildNetWorthHistory(
+  kind: string,
+  filter: string,
+  now = new Date(),
+  custom?: Pick<DateRange, "from" | "to">,
+) {
+  const chosen = custom ? customPoints(custom, now) : null;
   // "ROLLING" is the last 12 months; the other kinds follow the calendar.
   const rolling = kind === "ROLLING" ? rollingYear(now) : null;
-  const monthly = kind === "YEAR" || rolling !== null;
+  const monthly = chosen
+    ? financeDayCount(chosen[0].at, chosen[chosen.length - 1].cutoff) > DAILY_POINTS
+    : kind === "YEAR" || rolling !== null;
   let points: Date[];
-  if (rolling) {
+  if (chosen) {
+    points = chosen.map((p) => p.at);
+  } else if (rolling) {
     points = rolling.points;
   } else if (kind === "WEEK") {
     const from = startOfWeek(now, { weekStartsOn: 1 });
@@ -54,18 +98,17 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
     const from = startOfYear(now);
     points = eachMonthOfInterval({ start: from, end: addYears(from, 1) });
   }
-  const cutoffs = rolling?.cutoffs ?? points.map((point) => (monthly ? endOfMonth(point) : endOfDay(point)));
+  const cutoffs =
+    chosen?.map((p) => p.cutoff) ??
+    rolling?.cutoffs ??
+    points.map((point) => (monthly ? endOfMonth(point) : endOfDay(point)));
 
   const wantsInvestments = filter === "ALL" || filter === "INVESTMENTS" || INVESTMENT_FILTERS.includes(filter);
   const wholePortfolio = filter === "ALL" || filter === "INVESTMENTS";
 
-  const [accounts, txns, holdings, snapshots] = await Promise.all([
+  const [accounts, ledger, holdings, snapshots] = await Promise.all([
     prisma.account.findMany({ where: { archived: false } }),
-    prisma.transaction.findMany({
-      where: { occurredAt: { lte: cutoffs[cutoffs.length - 1] } },
-      select: { type: true, amount: true, accountId: true, fromAccountId: true, toAccountId: true, occurredAt: true },
-      orderBy: { occurredAt: "asc" },
-    }),
+    ledgerBetween(cutoffs[0], cutoffs[cutoffs.length - 1]),
     wantsInvestments
       ? prisma.holding.findMany({ where: { archived: false }, include: { trades: { orderBy: { occurredAt: "asc" } } } })
       : Promise.resolve([]),
@@ -74,7 +117,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
       : Promise.resolve([]),
   ]);
 
-  const balances = balancesAtCutoffs(accounts, txns, cutoffs);
+  const balances = balancesAtCutoffs(accounts.map(ledger.startingAt), ledger.txns, cutoffs);
   const todayStart = startOfDay(now);
 
   const included = holdings.filter((h) => {
@@ -125,7 +168,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
         // then add any buys or sells made between that snapshot and this point.
         if (wholePortfolio) {
           const dayKey = financeDayKey(asOf);
-          const windowStart = financeDayKey(monthly ? startOfMonth(point) : addDays(asOf, -7));
+          const windowStart = financeDayKey(monthly ? (chosen ? point : startOfMonth(point)) : addDays(asOf, -7));
           const snap = anchorSnapshot(snapshots, dayKey, windowStart);
           if (snap) {
             const snapEnd = new Date(`${snapshotKey(snap.snapshotDate)}T23:59:59.999+05:30`);
@@ -146,7 +189,7 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
     else value = assetsNum + investmentValue - liabNum;
 
     return {
-      date: format(point, monthly ? "MMM yy" : "MMM d"),
+      date: chosen?.[index].label ?? format(point, monthly ? "MMM yy" : "MMM d"),
       dateRaw: point.toISOString(),
       assets: assetsNum,
       liabilities: liabNum,
@@ -160,11 +203,21 @@ export async function buildNetWorthHistory(kind: string, filter: string, now = n
 
 /* ── Account balances ─────────────────────────────────────────────────────── */
 
-export async function buildAccountHistory(kind: string, accountId: string | null, now = new Date()) {
+/** `custom` draws that range instead of the one `kind` names. */
+export async function buildAccountHistory(
+  kind: string,
+  accountId: string | null,
+  now = new Date(),
+  custom?: Pick<DateRange, "from" | "to">,
+) {
+  const chosen = custom ? customPoints(custom, now) : null;
   let from: Date;
   let to: Date;
   let points: Date[];
-  if (kind === "WEEK") {
+  if (chosen) {
+    points = chosen.map((p) => p.at);
+    to = chosen[chosen.length - 1].cutoff;
+  } else if (kind === "WEEK") {
     from = startOfWeek(now, { weekStartsOn: 1 });
     to = endOfWeek(now, { weekStartsOn: 1 });
     points = eachDayOfInterval({ start: from, end: to });
@@ -181,21 +234,15 @@ export async function buildAccountHistory(kind: string, accountId: string | null
   const accounts = accountId
     ? await prisma.account.findMany({ where: { id: accountId } })
     : await prisma.account.findMany({ where: { archived: false, type: { in: ["SAVINGS", "CASH"] } } });
-  const ids = accounts.map((a) => a.id);
-
-  const txns = await prisma.transaction.findMany({
-    where: {
-      occurredAt: { lte: to },
-      OR: [{ accountId: { in: ids } }, { fromAccountId: { in: ids } }, { toAccountId: { in: ids } }],
-    },
-    select: { type: true, amount: true, accountId: true, fromAccountId: true, toAccountId: true, occurredAt: true },
-    orderBy: { occurredAt: "asc" },
-  });
-
   // Each point is the balance at the end of its day, or the end of its month in the
   // year view (this used to read the 1st of each month, a month behind its label).
-  const cutoffs = points.map((point) => (kind === "YEAR" ? endOfMonth(point) : endOfDay(point)));
-  const balances = balancesAtCutoffs(accounts, txns, cutoffs);
+  const cutoffs =
+    chosen?.map((p) => p.cutoff) ?? points.map((point) => (kind === "YEAR" ? endOfMonth(point) : endOfDay(point)));
+  const ids = accounts.map((a) => a.id);
+  const ledger = await ledgerBetween(cutoffs[0], cutoffs[cutoffs.length - 1], {
+    OR: [{ accountId: { in: ids } }, { fromAccountId: { in: ids } }, { toAccountId: { in: ids } }],
+  });
+  const balances = balancesAtCutoffs(accounts.map(ledger.startingAt), ledger.txns, cutoffs);
 
   const series = points.map((point, index) => {
     let totalBalance = 0;
@@ -206,7 +253,7 @@ export async function buildAccountHistory(kind: string, accountId: string | null
       accountBalances[account.name] = balNum;
     }
     return {
-      date: format(point, kind === "YEAR" ? "MMM yy" : "MMM d"),
+      date: chosen?.[index].label ?? format(point, kind === "YEAR" ? "MMM yy" : "MMM d"),
       dateRaw: point.toISOString(),
       total: Math.round(totalBalance * 100) / 100,
       ...accountBalances,

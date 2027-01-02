@@ -151,7 +151,7 @@ function useBudgetPace(budgets: Budget[], period: Period | null) {
         type: "EXPENSE",
         from: first.periodStart,
         to: first.periodEnd,
-        take: "500",
+        view: "summary",
       }).toString()}`
     : null;
   const { data } = useSWR<{ items: TransactionRow[]; total: number }>(key);

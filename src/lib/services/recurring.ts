@@ -66,7 +66,8 @@ export async function updateRecurringRule(
       data.nextRunDate = nextOccurrence(
         existing.nextRunDate,
         existing.frequency,
-        existing.interval
+        existing.interval,
+        existing.startDate
       );
     }
   }
@@ -115,7 +116,7 @@ export async function materializeDueRecurringWithResult(
             paymentAmount = statementDue as any; // Decimal compatible
           } else {
             // No statement balance due — skip this occurrence
-            cursor = nextOccurrence(cursor, rule.frequency, rule.interval);
+            cursor = nextOccurrence(cursor, rule.frequency, rule.interval, rule.startDate);
             safety += 1;
             continue;
           }
@@ -126,7 +127,7 @@ export async function materializeDueRecurringWithResult(
           if (loanBalance.greaterThan(0)) {
             paymentAmount = loanBalance.lessThan(rule.amount) ? (loanBalance as any) : rule.amount;
           } else {
-            cursor = nextOccurrence(cursor, rule.frequency, rule.interval);
+            cursor = nextOccurrence(cursor, rule.frequency, rule.interval, rule.startDate);
             safety += 1;
             continue;
           }
@@ -170,7 +171,7 @@ export async function materializeDueRecurringWithResult(
         }
         count += 1;
       }
-      cursor = nextOccurrence(cursor, rule.frequency, rule.interval);
+      cursor = nextOccurrence(cursor, rule.frequency, rule.interval, rule.startDate);
       safety += 1;
     }
     await prisma.recurringRule.update({

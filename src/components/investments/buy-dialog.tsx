@@ -51,7 +51,6 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const { defaultInvestmentAccountId } = useAppSettings();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [searchResults, setSearchResults] = React.useState<SearchResult[]>([]);
-  const [searching, setSearching] = React.useState(false);
   const [skipTransaction, setSkipTransaction] = React.useState(false);
   const [fetchingPrice, setFetchingPrice] = React.useState(false);
   // Missing fields are pointed out only after a first try to save.
@@ -163,13 +162,11 @@ export function BuyDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
   const onSearch = React.useCallback(async (q: string) => {
     setSearchQuery(q);
     if (q.length < 2) { setSearchResults([]); return; }
-    setSearching(true);
     try {
       const searchType = behaviorType === "MUTUAL_FUND" ? "MUTUAL_FUND" : "STOCK";
       const results = await fetcher<SearchResult[]>(`/api/investments/search?q=${encodeURIComponent(q)}&type=${searchType}`);
       setSearchResults(results);
     } catch { setSearchResults([]); }
-    finally { setSearching(false); }
   }, [behaviorType]);
 
   const onSelectResult = (r: SearchResult) => {

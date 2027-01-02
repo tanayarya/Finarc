@@ -10,6 +10,7 @@ import { ChevronRight, Grid2x2, LogOut, Monitor, Moon, Plus, Search, Sun } from 
 import { isNavActive, mobileMoreItems, mobileNavItems, type NavItem } from "./nav-config";
 import { useNavTarget } from "./use-nav-target";
 import { OPEN_COMMAND_PALETTE_EVENT, OPEN_TRANSACTION_EVENT } from "@/lib/app-events";
+import { forgetChat } from "@/lib/chat-memory";
 import { cn } from "@/lib/utils";
 import { useAppLock } from "@/components/auth/app-lock";
 import { haptic } from "@/lib/haptics";
@@ -156,6 +157,7 @@ function MoreSheet({
   const lock = async () => {
     await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
     sessionStorage.removeItem("finarc_auth");
+    forgetChat();
     window.location.reload();
   };
 

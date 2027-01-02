@@ -2,6 +2,7 @@ import { Decimal } from "decimal.js";
 import { addMonths, addYears, endOfDay, startOfDay } from "date-fns";
 import type { Holding } from "@prisma/client";
 
+import { periodMarker, savedPeriodMarkers } from "@/lib/finance/period-markers";
 import { prisma } from "@/lib/prisma";
 
 const MARKER_PREFIX = "BOND_INTEREST";
@@ -24,12 +25,7 @@ export interface BondInterestReview {
 }
 
 export function bondInterestMarker(holdingId: string, periodStart: Date, periodEnd: Date) {
-  return [
-    MARKER_PREFIX,
-    holdingId,
-    startOfDay(periodStart).toISOString().slice(0, 10),
-    startOfDay(periodEnd).toISOString().slice(0, 10),
-  ].join(":");
+  return periodMarker(MARKER_PREFIX, holdingId, periodStart, periodEnd);
 }
 
 function reviewedBondInterestTag(marker: string) {
@@ -37,29 +33,33 @@ function reviewedBondInterestTag(marker: string) {
 }
 
 export async function pendingBondInterestReviews(today = new Date()): Promise<BondInterestReview[]> {
-  const holdings = await prisma.holding.findMany({
-    where: {
-      archived: false,
-      type: "BOND",
-      interestRate: { not: null },
-      interestFreq: { not: null },
-    },
-    include: {
-      account: true,
-      trades: { where: { action: { in: ["BUY", "SIP_BUY"] } }, orderBy: { occurredAt: "asc" } },
-    },
-    orderBy: { name: "asc" },
-  });
+  const [holdings, recorded] = await Promise.all([
+    prisma.holding.findMany({
+      where: {
+        archived: false,
+        type: "BOND",
+        interestRate: { not: null },
+        interestFreq: { not: null },
+      },
+      include: {
+        account: { select: { name: true } },
+        trades: { where: { action: { in: ["BUY", "SIP_BUY"] } }, orderBy: { occurredAt: "asc" } },
+      },
+      orderBy: { name: "asc" },
+    }),
+    prisma.transaction.findMany({ where: { notes: { startsWith: `${MARKER_PREFIX}:` } }, select: { notes: true } }),
+  ]);
+  const posted = recorded.map((t) => t.notes!);
 
-  const reviews: BondInterestReview[] = [];
-  for (const holding of holdings) {
+  // Holdings don't depend on each other, so look at them together; the order by name stays.
+  const reviews = await Promise.all(holdings.map(async (holding): Promise<BondInterestReview | null> => {
     if (holding.sipRuleId) {
       await prisma.recurringRule.delete({ where: { id: holding.sipRuleId } }).catch(() => {});
       await prisma.holding.update({ where: { id: holding.id }, data: { sipRuleId: null } }).catch(() => {});
     }
     const periods = bondInterestPeriods(holding, today);
-    const period = await firstUnpostedBondPeriod(holding, periods);
-    if (!period) continue;
+    const period = await firstUnpostedBondPeriod(holding, periods, posted);
+    if (!period) return null;
     const principal = holding.principalAmount
       ? new Decimal(holding.principalAmount.toString())
       : new Decimal(holding.units.toString()).mul(holding.avgBuyPrice.toString());
@@ -67,9 +67,9 @@ export async function pendingBondInterestReviews(today = new Date()): Promise<Bo
     const tdsRate = holding.bondTdsRate ? new Decimal(holding.bondTdsRate.toString()) : new Decimal(10);
     const days = Math.max(0, Math.round((startOfDay(period.periodEnd).getTime() - startOfDay(period.periodStart).getTime()) / 86400000));
     const grossInterest = principal.mul(rate).mul(days).div(36500).toDecimalPlaces(2);
-    if (grossInterest.lte(0)) continue;
+    if (grossInterest.lte(0)) return null;
     const tdsAmount = grossInterest.mul(tdsRate).div(100).toDecimalPlaces(2);
-    reviews.push({
+    return {
       holdingId: holding.id,
       name: holding.name,
       accountId: holding.accountId,
@@ -83,9 +83,9 @@ export async function pendingBondInterestReviews(today = new Date()): Promise<Bo
       grossInterest,
       tdsAmount,
       netAmount: grossInterest.minus(tdsAmount).toDecimalPlaces(2),
-    });
-  }
-  return reviews;
+    };
+  }));
+  return reviews.filter((review) => review !== null);
 }
 
 export async function approveBondInterest(input: {
@@ -100,7 +100,10 @@ export async function approveBondInterest(input: {
   if (!holding || holding.type !== "BOND") throw new Error("Bond holding not found");
 
   const marker = bondInterestMarker(holding.id, input.periodStart, input.periodEnd);
-  const existing = await prisma.transaction.findFirst({ where: { notes: { startsWith: marker } } });
+  const saved = savedPeriodMarkers(MARKER_PREFIX, holding.id, input.periodStart, input.periodEnd);
+  const existing = await prisma.transaction.findFirst({
+    where: { OR: saved.map((form) => ({ notes: { startsWith: form } })) },
+  });
   if (existing) {
     await markBondInterestReviewed(holding.id, marker);
     return existing;
@@ -149,19 +152,17 @@ export async function approveBondInterest(input: {
   return txn;
 }
 
+/** `posted` is the note of every bond interest recorded so far; each starts with its period's marker. */
 async function firstUnpostedBondPeriod(
   holding: Pick<Holding, "id" | "tags">,
-  periods: Array<{ periodStart: Date; periodEnd: Date; dueDate: Date }>
+  periods: Array<{ periodStart: Date; periodEnd: Date; dueDate: Date }>,
+  posted: string[]
 ) {
   for (const period of periods) {
-    const marker = bondInterestMarker(holding.id, period.periodStart, period.periodEnd);
-    if (holding.tags.includes(reviewedBondInterestTag(marker))) continue;
-    const existing = await prisma.transaction.findFirst({
-      where: { notes: { startsWith: marker } },
-      select: { id: true },
-    });
-    if (!existing) return period;
-    await markBondInterestReviewed(holding.id, marker);
+    const saved = savedPeriodMarkers(MARKER_PREFIX, holding.id, period.periodStart, period.periodEnd);
+    if (saved.some((marker) => holding.tags.includes(reviewedBondInterestTag(marker)))) continue;
+    if (!posted.some((note) => saved.some((marker) => note.startsWith(marker)))) return period;
+    await markBondInterestReviewed(holding.id, saved[0]);
   }
   return null;
 }

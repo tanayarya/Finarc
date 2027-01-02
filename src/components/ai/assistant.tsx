@@ -4,28 +4,28 @@ import * as React from "react";
 import Link from "next/link";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useMotionValue, useReducedMotion } from "motion/react";
-import { ArrowUp, RotateCcw, Settings, X } from "lucide-react";
+import { ArrowUp, Check, Copy, RefreshCw, RotateCcw, Settings, Square, X } from "lucide-react";
+import { Meter } from "@/components/charts/meter";
 import { Masked, PrivacyProvider } from "@/components/kit/money";
 import { useDashboard, type DashboardData } from "@/hooks/use-data";
-import { cardsForQuestion, rowsCovered, shapeReply, type AICard } from "@/lib/ai-cards";
+import { amountOf, cardsForQuestion, rowsCovered, shapeReply, type AICard } from "@/lib/ai-cards";
+import { recallChat, rememberChat, type ChatTurn } from "@/lib/chat-memory";
+import { openingSession } from "@/lib/fetcher";
+import { markFresh } from "@/lib/fresh-items";
 import { haptic } from "@/lib/haptics";
 import { cn } from "@/lib/utils";
 import { AnswerCard, namesOnCard } from "./answer-cards";
 import { DigitField, Figures } from "./digits";
+import { EntryCard, refreshMoney } from "./entry-card";
 import { Flight, rise } from "./flight";
 import { Mascot, type Mood } from "./mascot";
+import { readEvents } from "./read-stream";
 import { Welcome } from "./welcome";
 
 /** The numbers get at least this long on screen, even when the answer comes back at once. */
-const MIN_WAIT = 1500;
+const MIN_WAIT = 700;
 
-interface Turn {
-  id: number;
-  question: string;
-  status: "loading" | "done" | "error";
-  reply: string;
-  cards: AICard[];
-}
+type Turn = ChatTurn;
 
 const FOLLOW_UPS: Array<{ card: AICard; text: string }> = [
   { card: "spending", text: "Where did my money go?" },
@@ -40,8 +40,10 @@ const FOLLOW_UPS: Array<{ card: AICard; text: string }> = [
 /** The assistant: a mascot in the corner that opens over a blurred page, full screen on phones. */
 export function Assistant() {
   const [open, setOpen] = React.useState(false);
-  const [turns, setTurns] = React.useState<Turn[]>([]);
-  const nextId = React.useRef(1);
+  const [turns, setTurns] = React.useState<Turn[]>(() => (typeof window === "undefined" ? [] : recallChat()));
+  const nextId = React.useRef(Math.max(0, ...turns.map((t) => t.id)) + 1);
+  const asking = React.useRef<AbortController | null>(null);
+  React.useEffect(() => rememberChat(turns), [turns]);
   const openerRef = React.useRef<HTMLButtonElement>(null);
   const loading = turns.some((t) => t.status === "loading");
   const reduce = useReducedMotion();
@@ -55,41 +57,94 @@ export function Assistant() {
     return () => clearTimeout(timer);
   }, [landed]);
   // Answers already read once don't play again when the window is reopened.
-  const settled = React.useRef(new Set<number>()).current;
+  const settled = React.useRef(new Set<number>(turns.map((t) => t.id))).current;
 
-  const ask = async (text: string) => {
+  /** `again` answers that turn afresh instead of adding a new one. */
+  const ask = async (text: string, again?: Turn) => {
     const question = text.trim();
     if (!question || loading) return;
+    // What was said before, so a follow-up is understood as one.
+    const before = again ? turns.filter((t) => t.id < again.id) : turns;
+    const history = before
+      .filter((t) => t.status === "done")
+      .slice(-12)
+      .map(({ question, reply, recorded }) => ({ question, reply, recorded }));
+    const request = new AbortController();
+    asking.current = request;
     haptic("tap");
     const id = nextId.current++;
-    const wait = new Promise((resolve) => setTimeout(resolve, reduce ? 0 : MIN_WAIT));
-    const finish = async (patch: Partial<Turn>) => {
-      await wait;
-      setTurns((all) => all.map((turn) => (turn.id === id ? { ...turn, ...patch } : turn)));
+    const began = Date.now();
+    const update = (patch: Partial<Turn> | ((turn: Turn) => Partial<Turn>)) => {
+      if (request.signal.aborted) return;
+      setTurns((all) => all.map((t) => (t.id === id ? { ...t, ...(typeof patch === "function" ? patch(t) : patch) } : t)));
     };
-    setTurns((all) => [...all, { id, question, status: "loading", reply: "", cards: [] }]);
+    /** So the numbers don't just flash by when the answer is quick. */
+    const settle = () => new Promise((resolve) => setTimeout(resolve, reduce ? 0 : Math.max(0, MIN_WAIT - (Date.now() - began))));
+    // Something saved before the answer broke off still counts as an answer.
+    const failWith = (message: string) =>
+      update((turn) =>
+        turn.recorded?.length
+          ? { status: "done", reply: turn.reply || "Saved.", looking: undefined }
+          : { status: "error", reply: message, cards: cardsForQuestion(question), looking: undefined },
+      );
+    setTurns((all) => [
+      ...all.filter((t) => t.id !== again?.id),
+      { id, question, status: "loading", reply: "", cards: [] },
+    ]);
 
     try {
+      // Waits for the pass that opens the app, as every other request does.
+      await openingSession();
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: question }),
+        body: JSON.stringify({ message: question, history, stream: true }),
+        signal: request.signal,
       });
-      const json = await res.json();
-      if (res.ok) finish({ status: "done", reply: json.data.reply, cards: json.data.cards ?? [] });
-      else
-        finish({
-          status: "error",
-          reply: json.error?.message ?? "Something went wrong",
-          cards: cardsForQuestion(question),
-        });
+      if (!res.ok || !res.body) {
+        const json = await res.json().catch(() => null);
+        return failWith(json?.error?.message ?? "Something went wrong");
+      }
+      let finished = false;
+      for await (const event of readEvents(res.body)) {
+        if (event.type === "look") update({ looking: event.label });
+        else if (event.type === "text") {
+          if (event.text) await settle();
+          update({ reply: event.text });
+        } else if (event.type === "recorded") {
+          markFresh(event.id);
+          update((turn) => ({ recorded: [...(turn.recorded ?? []), event.id] }));
+          void refreshMoney();
+        } else if (event.type === "error") {
+          finished = true;
+          failWith(event.message);
+        } else {
+          finished = true;
+          await settle();
+          const { reply, cards, next, sources, recorded, changed } = event;
+          update({ status: "done", reply, cards, next, sources, recorded, looking: undefined });
+          if (changed.length > 0) void refreshMoney();
+        }
+      }
+      if (!finished) failWith("The answer broke off. Try again.");
     } catch {
-      finish({
-        status: "error",
-        reply: "Couldn't reach the AI. Check your connection or AI settings.",
-        cards: cardsForQuestion(question),
-      });
+      // Stopped on purpose: the question has already been taken back.
+      if (!request.signal.aborted) failWith("Couldn't reach the AI. Check your connection or AI settings.");
     }
+  };
+
+  /** Takes the question back; returns it so it can be changed and asked again. */
+  const stop = () => {
+    asking.current?.abort();
+    const waiting = turns.find((t) => t.status === "loading");
+    // What was already said or saved stays; only an empty answer is taken back.
+    const keep = Boolean(waiting && (waiting.reply || waiting.recorded?.length));
+    setTurns((all) =>
+      all.flatMap((t): Turn[] =>
+        t.status !== "loading" ? [t] : keep ? [{ ...t, status: "done", reply: t.reply || "Saved.", looking: undefined }] : [],
+      ),
+    );
+    return keep ? "" : (waiting?.question ?? "");
   };
 
   return (
@@ -138,7 +193,11 @@ export function Assistant() {
               loading={loading}
               settled={settled}
               onAsk={ask}
-              onClear={() => setTurns([])}
+              onStop={stop}
+              onClear={() => {
+                asking.current?.abort();
+                setTurns([]);
+              }}
               onClose={() => setOpen(false)}
               onClosed={() => openerRef.current?.focus({ preventScroll: true })}
             />
@@ -184,6 +243,7 @@ function AssistantPanel({
   loading,
   settled,
   onAsk,
+  onStop,
   onClear,
   onClose,
   onClosed,
@@ -192,7 +252,8 @@ function AssistantPanel({
   turns: Turn[];
   loading: boolean;
   settled: Set<number>;
-  onAsk: (text: string) => void;
+  onAsk: (text: string, again?: Turn) => void;
+  onStop: () => string;
   onClear: () => void;
   onClose: () => void;
   onClosed: () => void;
@@ -307,13 +368,20 @@ function AssistantPanel({
                     {turn.question}
                   </p>
                   <div className="mt-6">
-                    {turn.status === "loading" ? (
-                      <Thinking />
+                    {turn.status === "loading" && !turn.reply && !turn.recorded?.length ? (
+                      <Thinking looking={turn.looking} />
                     ) : (
-                      <Answer turn={turn} data={data} settled={settled} onNavigate={onClose} />
+                      <Answer
+                        turn={turn}
+                        data={data}
+                        settled={settled}
+                        onNavigate={onClose}
+                        // Asking again would save it again.
+                        onAgain={turn === last && !turn.recorded?.length ? () => onAsk(turn.question, turn) : undefined}
+                      />
                     )}
                   </div>
-                  {turn === last && turn.status !== "loading" ? <FollowUps turns={turns} onAsk={send} /> : null}
+                  {turn === last && turn.status !== "loading" && !turn.recorded?.length ? <FollowUps turns={turns} onAsk={send} /> : null}
                 </motion.article>
               ))
             )}
@@ -356,7 +424,7 @@ function AssistantPanel({
           </header>
 
           <p role="status" className="sr-only">
-            {loading ? "Working on it" : last ? <Figures text={last.reply} /> : null}
+            {loading ? (last?.looking ?? "Working on it") : last ? <Figures text={last.reply} /> : null}
           </p>
 
           <motion.div {...rise(0.34)} className="shrink-0">
@@ -366,6 +434,11 @@ function AssistantPanel({
               loading={loading}
               onInput={setInput}
               onSend={() => send(input)}
+              onStop={() => {
+                haptic("tap");
+                const question = onStop();
+                setInput((typed) => typed || question);
+              }}
             />
           </motion.div>
         </motion.aside>
@@ -419,12 +492,14 @@ function Composer({
   loading,
   onInput,
   onSend,
+  onStop,
 }: {
   inputRef: React.RefObject<HTMLTextAreaElement>;
   input: string;
   loading: boolean;
   onInput: (text: string) => void;
   onSend: () => void;
+  onStop: () => void;
 }) {
   // The input grows with the text, up to five lines.
   React.useEffect(() => {
@@ -459,12 +534,22 @@ function Composer({
           className="no-scrollbar my-2.5 max-h-[120px] min-h-6 min-w-0 flex-1 resize-none bg-transparent text-base leading-6 outline-none placeholder:text-muted-foreground"
         />
         <button
-          type="submit"
-          aria-label="Send"
-          disabled={loading || !input.trim()}
+          type={loading ? "button" : "submit"}
+          aria-label={loading ? "Stop" : "Send"}
+          onClick={(e) => {
+            if (!loading) return;
+            // Stopping turns this back into the send button, which the same click would then press.
+            e.preventDefault();
+            onStop();
+          }}
+          disabled={!loading && !input.trim()}
           className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-foreground text-background outline-none transition-[transform,background-color,color] active:scale-90 focus-visible:ring-2 focus-visible:ring-ring disabled:bg-foreground/[0.07] disabled:text-muted-foreground"
         >
-          <ArrowUp className="h-5 w-5" strokeWidth={2.2} />
+          {loading ? (
+            <Square className="h-3.5 w-3.5 fill-current" aria-hidden />
+          ) : (
+            <ArrowUp className="h-5 w-5" strokeWidth={2.2} aria-hidden />
+          )}
         </button>
       </div>
     </form>
@@ -500,11 +585,11 @@ function HeaderButton({
 /* ── Answers ──────────────────────────────────────────────────────────── */
 
 /** While the answer is worked out: a chart of numbers that never sits still. */
-function Thinking() {
+function Thinking({ looking }: { looking?: string }) {
   return (
     <div>
-      <p className="text-[19px] font-medium leading-[1.35] tracking-[-0.015em] text-muted-foreground">
-        Running your numbers
+      <p className="truncate text-[19px] font-medium leading-[1.35] tracking-[-0.015em] text-muted-foreground">
+        {looking ?? "Running your numbers"}
       </p>
       <DigitField className="mt-4 h-36 w-full text-foreground" />
     </div>
@@ -516,11 +601,14 @@ function Answer({
   data,
   settled,
   onNavigate,
+  onAgain,
 }: {
   turn: Turn;
   data?: DashboardData;
   settled: Set<number>;
   onNavigate: () => void;
+  /** Asks the same question again; only the latest answer offers it. */
+  onAgain?: () => void;
 }) {
   const [play] = React.useState(() => !settled.has(turn.id));
   React.useEffect(() => {
@@ -528,13 +616,14 @@ function Answer({
   }, [settled, turn.id]);
   const reduce = useReducedMotion();
   const failed = turn.status === "error";
+  const writing = turn.status === "loading";
   const needsKey = failed && /not configured/i.test(turn.reply);
   const { lead, notes, rows } = React.useMemo(
     () =>
       needsKey
         ? { lead: "Connect an AI and I can answer this in words.", notes: [], rows: [] }
-        : shapeReply(turn.reply),
-    [needsKey, turn.reply],
+        : shapeReply(turn.reply, writing),
+    [needsKey, turn.reply, writing],
   );
 
   // A list the card below already draws isn't written out as well.
@@ -575,49 +664,128 @@ function Answer({
         ) : null}
       </motion.div>
 
-      {rows.length > 0 && !listed ? (
-        <dl className="divide-y divide-border/70 rounded-[22px] bg-card px-4 md:bg-muted/60">
-          {rows.map((row, i) => (
-            <div key={i} className="flex items-baseline justify-between gap-4 py-2.5 text-sm">
-              <dt className="min-w-0 text-muted-foreground">{row.label}</dt>
-              <dd className="tabular shrink-0 text-right font-semibold">
-                {/\d%$/.test(row.value) ? (
-                  <Figures text={row.value} play={play} delay={300 + i * 90} />
-                ) : (
-                  <Masked>
-                    <Figures text={row.value} play={play} delay={300 + i * 90} />
-                  </Masked>
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
+      {rows.length > 0 && !listed ? <AnswerRows rows={rows} play={play} /> : null}
 
-      {data
+      {/* A longer list is its own chart; the whole picture beside it would only distract. */}
+      {data && (listed || rows.length < 3)
         ? turn.cards.map((kind, i) => (
             <AnswerCard key={kind} kind={kind} data={data} delay={0.12 + i * 0.1} onNavigate={onNavigate} />
           ))
         : null}
+
+      {turn.recorded?.map((id, i) => <EntryCard key={id} id={id} delay={0.1 + i * 0.08} />)}
+
+      {writing ? null : <AnswerFooter turn={turn} onAgain={onAgain} />}
     </div>
+  );
+}
+
+/** A written list. Amounts also get bars, so the big ones show before the figures are read. */
+function AnswerRows({ rows, play }: { rows: Array<{ label: string; value: string }>; play: boolean }) {
+  const sizes = rows.map((row) => amountOf(row.value));
+  const largest = Math.max(...sizes.map((size) => size ?? 0));
+  const bars = rows.length > 1 && largest > 0 && sizes.every((size) => size !== null);
+  return (
+    <dl className={cn("rounded-[22px] bg-card px-4 md:bg-muted/60", bars ? "space-y-3 py-4" : "divide-y divide-border/70")}>
+      {rows.map((row, i) => (
+        <div key={i} className={cn("text-sm", !bars && "py-2.5")}>
+          <div className="flex items-baseline justify-between gap-4">
+            <dt className={cn("min-w-0", bars ? "font-medium" : "text-muted-foreground")}>{row.label}</dt>
+            <dd className="tabular shrink-0 text-right font-semibold">
+              {/\d%$/.test(row.value) ? (
+                <Figures text={row.value} play={play} delay={300 + i * 90} />
+              ) : (
+                <Masked>
+                  <Figures text={row.value} play={play} delay={300 + i * 90} />
+                </Masked>
+              )}
+            </dd>
+          </div>
+          {bars ? (
+            <Meter
+              value={(sizes[i] ?? 0) / largest}
+              color="hsl(var(--foreground) / 0.75)"
+              height={6}
+              delay={0.15 + i * 0.05}
+              className="mt-1.5 bg-foreground/[0.06]"
+            />
+          ) : null}
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+/** Quiet last line: what was looked up, and the two things to do with an answer. */
+function AnswerFooter({ turn, onAgain }: { turn: Turn; onAgain?: () => void }) {
+  const [copied, setCopied] = React.useState(false);
+  React.useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const failed = turn.status === "error";
+  return (
+    <div className="flex items-center gap-1">
+      <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={turn.sources?.join(" · ")}>
+        {turn.sources?.length ? `Looked up ${turn.sources.join(" · ")}` : null}
+      </p>
+      {failed ? null : (
+        <QuietButton
+          label={copied ? "Copied" : "Copy answer"}
+          onClick={async () => {
+            haptic("tap");
+            await navigator.clipboard.writeText(turn.reply).then(() => setCopied(true), () => {});
+          }}
+        >
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+        </QuietButton>
+      )}
+      {onAgain ? (
+        <QuietButton label="Try again" onClick={onAgain}>
+          <RefreshCw className="h-4 w-4" />
+        </QuietButton>
+      ) : null}
+    </div>
+  );
+}
+
+function QuietButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-muted-foreground outline-none transition-[color,background-color,transform] hover:bg-foreground/[0.05] hover:text-foreground active:scale-90 focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {children}
+    </button>
   );
 }
 
 function FollowUps({ turns, onAsk }: { turns: Turn[]; onAsk: (text: string) => void }) {
   const seen = new Set(turns.flatMap((t) => t.cards));
   const asked = new Set(turns.map((t) => t.question));
-  const next = FOLLOW_UPS.filter((f) => !seen.has(f.card) && !asked.has(f.text)).slice(0, 3);
+  // What fits the answer just given; the usual questions when it suggested none.
+  const fitting = (turns[turns.length - 1]?.next ?? []).filter((text) => !asked.has(text));
+  const next =
+    fitting.length > 0
+      ? fitting
+      : FOLLOW_UPS.filter((f) => !seen.has(f.card) && !asked.has(f.text))
+          .slice(0, 3)
+          .map((f) => f.text);
   if (next.length === 0) return null;
   return (
-    <div role="group" aria-label="Ask next" className="mt-5 flex flex-wrap gap-2">
-      {next.map((f) => (
+    <div role="group" aria-label="Ask next" className="mt-4 flex flex-wrap gap-2">
+      {next.map((text) => (
         <button
-          key={f.card}
+          key={text}
           type="button"
-          onClick={() => onAsk(f.text)}
+          onClick={() => onAsk(text)}
           className="h-9 rounded-full px-3.5 text-[13px] font-medium outline-none ring-1 ring-border transition-[transform,background-color] hover:bg-foreground/[0.04] active:scale-95 focus-visible:ring-2 focus-visible:ring-ring"
         >
-          {f.text}
+          {text}
         </button>
       ))}
     </div>

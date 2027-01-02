@@ -125,13 +125,18 @@ export function Figures({ text, play = false, delay = 0 }: { text: string; play?
   const end = text.length + WINDOW + AMOUNT_LAG;
   const [front, setFront] = React.useState(play && !reduce ? 0 : end);
 
+  const before = React.useRef("");
+
   React.useEffect(() => {
+    // An answer still being written only settles what was added to it.
+    const from = before.current && text.startsWith(before.current) ? before.current.length : 0;
+    before.current = text;
     if (!play || reduce) return setFront(end);
-    const length = Math.min(1500, 650 + text.length * 9);
-    const began = performance.now() + delay;
+    const length = Math.min(1500, 650 + (text.length - from) * 9);
+    const began = performance.now() + (from > 0 ? 0 : delay);
     const timer = window.setInterval(() => {
       const done = Math.max(0, (performance.now() - began) / length);
-      setFront(done >= 1 ? end : Math.floor(done * end));
+      setFront(done >= 1 ? end : from + Math.floor(done * (end - from)));
       if (done >= 1) window.clearInterval(timer);
     }, 45);
     return () => window.clearInterval(timer);

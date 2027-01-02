@@ -18,7 +18,8 @@ import {
 } from "lucide-react";
 import type { AccountWithBalance, TransactionRow as TxRow } from "@/hooks/use-data";
 import type { AccountPeriodInsights } from "@/components/accounts/account-insights";
-import { RangePicker, type RangeValue } from "@/components/dashboard/range-picker";
+import { RangePicker, customSpan, type RangeValue } from "@/components/dashboard/range-picker";
+import { spanLabel } from "@/lib/day-span";
 import { TransactionRow } from "@/components/transactions/transaction-row";
 import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
@@ -189,7 +190,8 @@ function rangeName(range: RangeValue) {
   if (range.kind === "WEEK") return "the last 7 days";
   if (range.kind === "MONTH") return "this month";
   if (range.kind === "YEAR") return "this year";
-  return "the selected range";
+  const span = customSpan(range);
+  return span ? spanLabel(span) : "the selected range";
 }
 
 /* ── Status: the most useful facts for this kind of account ─────────────── */
@@ -318,7 +320,8 @@ export function StatusCard({
         {insights ? (
           <div className="mt-4 rounded-2xl border border-border p-3">
             <p className="text-[11px] text-muted-foreground">
-              Interest credited · {insights.range.label.toLowerCase()}
+              Interest credited ·{" "}
+              {insights.range.kind === "CUSTOM" ? insights.range.label : insights.range.label.toLowerCase()}
             </p>
             <Amount
               value={insights.interestCredited}

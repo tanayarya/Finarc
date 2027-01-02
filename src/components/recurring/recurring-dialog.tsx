@@ -4,8 +4,6 @@ import * as React from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { mutate } from "swr";
-import { format } from "date-fns";
-import { CalendarIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -15,9 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Calendar } from "@/components/ui/calendar";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { cn } from "@/lib/utils";
+import { DatePicker } from "@/components/ui/date-picker";
 import { recurringCreateSchema } from "@/lib/validators";
 import { fetcher, postJson, patchJson } from "@/lib/fetcher";
 import { useAccounts, useCategories } from "@/hooks/use-data";
@@ -187,17 +183,7 @@ export function RecurringDialog({ open, onOpenChange, editRule }: Props) {
               <div className="space-y-1.5">
                 <Label>Start date</Label>
                 <Controller control={form.control} name="startDate" render={({ field }) => (
-                  <Popover>
-                    <PopoverTrigger asChild>
-                      <Button type="button" variant="outline" className={cn("w-full justify-start text-left font-normal", !field.value && "text-muted-foreground")}>
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {field.value ? format(new Date(field.value), "PP") : "Pick date"}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-auto p-0">
-                      <Calendar mode="single" selected={field.value ? new Date(field.value) : undefined} onSelect={(d) => field.onChange(d ?? new Date())} />
-                    </PopoverContent>
-                  </Popover>
+                  <DatePicker value={field.value as Date | string | undefined} placeholder="Pick date" onChange={field.onChange} className="rounded-full px-4" />
                 )} />
               </div>
               <div className="space-y-1.5">

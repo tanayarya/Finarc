@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { add, sub, toMoney, ZERO, type Money } from "@/lib/money";
+import { add, sub, ZERO, type Money } from "@/lib/money";
 import {
   eachFinanceDay,
   eachFinanceMonth,
@@ -9,6 +9,7 @@ import {
   financeMonthLabel,
   type DateRange,
 } from "./dates";
+import { loadRefs, type SharedReads } from "@/lib/services/record-refs";
 import { readDueLinks, type DueLinks } from "./due-links";
 
 export interface SeriesPoint {
@@ -22,14 +23,6 @@ export interface CategoryShare {
   categoryId: string;
   name: string;
   color: string | null;
-  amount: number;
-  share: number;
-}
-
-export interface AccountShare {
-  accountId: string;
-  name: string;
-  type: string;
   amount: number;
   share: number;
 }
@@ -76,105 +69,71 @@ export function summariseFlows(rows: FlowRow[], dueLinks?: DueLinks) {
   };
 }
 
-export async function totalsForRange(range: DateRange) {
-  const [txns, dueLinks] = await Promise.all([
-    prisma.transaction.findMany({
-      where: { occurredAt: { gte: range.from, lte: range.to } },
-      select: { id: true, type: true, amount: true, account: { select: { type: true } }, trade: { select: { id: true } } },
-    }),
-    readDueLinks(),
-  ]);
-  return summariseFlows(txns, dueLinks);
-}
+/* ── Reading a range once, then summing it in different ways ─────────────── */
 
-export async function incomeExpenseSeries(range: DateRange): Promise<SeriesPoint[]> {
-  const [rows, dueLinks] = await Promise.all([
+/** Every transaction in a range with what the totals, series and breakdowns need, oldest first. */
+export async function loadFlows(range: Pick<DateRange, "from" | "to">, shared: Partial<SharedReads> = {}) {
+  const where = { occurredAt: { gte: range.from, lte: range.to } };
+  // Prisma would read each relation in a further trip of its own; asking for them together takes one.
+  const [txns, refs, trades, dueLinks] = await Promise.all([
     prisma.transaction.findMany({
-      where: { occurredAt: { gte: range.from, lte: range.to } },
-      select: { id: true, type: true, amount: true, occurredAt: true, account: { select: { type: true } }, trade: { select: { id: true } } },
+      where,
+      select: { id: true, type: true, amount: true, occurredAt: true, accountId: true, categoryId: true },
       orderBy: { occurredAt: "asc" },
     }),
-    readDueLinks(),
+    shared.refs ?? loadRefs(),
+    prisma.trade.findMany({ where: { transaction: where }, select: { id: true, transactionId: true } }),
+    shared.dueLinks ?? readDueLinks(),
   ]);
-  const txns = rows.filter((t) => !dueLinks.has(t.id));
+  const tradeByTxn = new Map(trades.map((t) => [t.transactionId, { id: t.id }]));
+  const rows = txns.map((t) => ({
+    ...t,
+    account: (t.accountId && refs.accounts.get(t.accountId)) || null,
+    category: (t.categoryId && refs.categories.get(t.categoryId)) || null,
+    trade: tradeByTxn.get(t.id) ?? null,
+  }));
+  return { rows, dueLinks };
+}
 
-  const useDaily = range.kind === "WEEK" || range.kind === "MONTH" || (range.kind === "CUSTOM" && diffDays(range.from, range.to) <= 45);
+export type LoadedFlow = Awaited<ReturnType<typeof loadFlows>>["rows"][number];
 
-  if (useDaily) {
-    const days = eachFinanceDay(range.from, range.to);
-    const byDay = sumTransactionsByKey(txns, financeDayKey);
-    return days.map((d) => {
-      const point = byDay.get(financeDayKey(d)) ?? { income: 0, expense: 0 };
-      const income = point.income;
-      const expense = point.expense;
-      return {
-        date: financeDayLabel(d),
-        income: round(income),
-        expense: round(expense),
-        net: round(income - expense),
-      };
-    });
+export function flowsIn(rows: LoadedFlow[], range: Pick<DateRange, "from" | "to">) {
+  return rows.filter((t) => t.occurredAt >= range.from && t.occurredAt <= range.to);
+}
+
+/** Income and spending by day for short ranges, by month for long ones, covering the whole range. */
+export function flowSeries(range: DateRange, rows: LoadedFlow[], dueLinks: DueLinks): SeriesPoint[] {
+  const daily =
+    range.kind === "WEEK" ||
+    range.kind === "MONTH" ||
+    (range.kind === "CUSTOM" && diffDays(range.from, range.to) <= 45);
+  const keyOf = daily ? financeDayKey : financeMonthKey;
+  const labelOf = daily ? financeDayLabel : financeMonthLabel;
+
+  const sums = new Map<string, { income: number; expense: number }>();
+  for (const t of rows) {
+    const flow = flowOf(t, dueLinks);
+    if (!flow) continue;
+    const key = keyOf(t.occurredAt);
+    const sum = sums.get(key) ?? { income: 0, expense: 0 };
+    sum[flow] += Number(t.amount);
+    sums.set(key, sum);
   }
 
-  const months = eachFinanceMonth(range.from, range.to);
-  const byMonth = sumTransactionsByKey(txns, financeMonthKey);
-  return months.map((m) => {
-    const point = byMonth.get(financeMonthKey(m)) ?? { income: 0, expense: 0 };
-    const income = point.income;
-    const expense = point.expense;
-    return {
-      date: financeMonthLabel(m),
-      income: round(income),
-      expense: round(expense),
-      net: round(income - expense),
-    };
+  return (daily ? eachFinanceDay : eachFinanceMonth)(range.from, range.to).map((at) => {
+    const { income, expense } = sums.get(keyOf(at)) ?? { income: 0, expense: 0 };
+    return { date: labelOf(at), income: round(income), expense: round(expense), net: round(income - expense) };
   });
 }
 
-function sumTransactionsByKey(
-  txns: Array<{
-    type: string;
-    amount: unknown;
-    occurredAt: Date;
-    account: { type: string } | null;
-    trade: { id: string } | null;
-  }>,
-  getKey: (date: Date) => string
-) {
-  return txns.reduce<Map<string, { income: number; expense: number }>>((acc, t) => {
-    const flow = flowOf(t);
-    if (!flow) return acc;
-    const key = getKey(t.occurredAt);
-    const point = acc.get(key) ?? { income: 0, expense: 0 };
-    point[flow] += Number(t.amount);
-    acc.set(key, point);
-    return acc;
-  }, new Map());
-}
-
-export async function categoryBreakdown(range: DateRange): Promise<CategoryShare[]> {
-  const [txns, dueLinks] = await Promise.all([
-    prisma.transaction.findMany({
-      where: {
-        type: "EXPENSE",
-        occurredAt: { gte: range.from, lte: range.to },
-        categoryId: { not: null },
-        trade: null,
-      },
-      select: { id: true, amount: true, category: true, categoryId: true },
-    }),
-    readDueLinks(),
-  ]);
+/** Spending by category, largest first. Spending without a category is left out. */
+export function categoryShares(rows: LoadedFlow[], dueLinks: DueLinks): CategoryShare[] {
   const totals = new Map<string, { name: string; color: string | null; amount: number }>();
-  for (const t of txns) {
-    if (!t.categoryId || !t.category || dueLinks.has(t.id)) continue;
-    const prev = totals.get(t.categoryId) ?? {
-      name: t.category.name,
-      color: t.category.color,
-      amount: 0,
-    };
-    prev.amount += Number(t.amount);
-    totals.set(t.categoryId, prev);
+  for (const t of rows) {
+    if (!t.categoryId || !t.category || flowOf(t, dueLinks) !== "expense") continue;
+    const sum = totals.get(t.categoryId) ?? { name: t.category.name, color: t.category.color, amount: 0 };
+    sum.amount += Number(t.amount);
+    totals.set(t.categoryId, sum);
   }
   const total = Array.from(totals.values()).reduce((a, b) => a + b.amount, 0);
   return Array.from(totals.entries())
@@ -188,55 +147,14 @@ export async function categoryBreakdown(range: DateRange): Promise<CategoryShare
     .sort((a, b) => b.amount - a.amount);
 }
 
-export async function accountDistribution(): Promise<AccountShare[]> {
-  const accounts = await prisma.account.findMany({ where: { archived: false } });
-  const txns = await prisma.transaction.findMany({
-    select: {
-      type: true,
-      amount: true,
-      accountId: true,
-      fromAccountId: true,
-      toAccountId: true,
-    },
-  });
+export async function totalsForRange(range: DateRange) {
+  const { rows, dueLinks } = await loadFlows(range);
+  return summariseFlows(rows, dueLinks);
+}
 
-  const balances = accounts.map((a) => {
-    let bal = toMoney(a.openingBalance);
-    for (const t of txns) {
-      const amt = toMoney(t.amount);
-      if (a.type === "SAVINGS" || a.type === "CASH" || a.type === "INVESTMENT") {
-        if (t.type === "INCOME" && t.accountId === a.id) bal = bal.plus(amt);
-        if (t.type === "EXPENSE" && t.accountId === a.id) bal = bal.minus(amt);
-        if (t.type === "TRANSFER" && t.fromAccountId === a.id) bal = bal.minus(amt);
-        if (t.type === "TRANSFER" && t.toAccountId === a.id) bal = bal.plus(amt);
-        if ((t.type === "CREDIT_PAYMENT" || t.type === "LOAN_PAYMENT") && t.fromAccountId === a.id)
-          bal = bal.minus(amt);
-      } else if (a.type === "CREDIT") {
-        if (t.type === "EXPENSE" && t.accountId === a.id) bal = bal.plus(amt);
-        if (t.type === "CREDIT_PAYMENT" && t.toAccountId === a.id) bal = bal.minus(amt);
-        if (t.type === "INCOME" && t.accountId === a.id) bal = bal.minus(amt);
-      } else if (a.type === "LOAN") {
-        if (t.type === "LOAN_PAYMENT" && t.toAccountId === a.id) bal = bal.minus(amt);
-      }
-    }
-    return { account: a, balance: bal.toNumber() };
-  });
-
-  // Distribution shows where assets sit (positive only)
-  const assets = balances.filter(({ account, balance }) =>
-    (["SAVINGS", "CASH", "INVESTMENT"].includes(account.type) && balance > 0) ||
-    (["CREDIT", "LOAN"].includes(account.type) && balance < 0)
-  );
-  const total = assets.reduce((a, b) => a + Math.abs(b.balance), 0);
-  return assets
-    .map(({ account, balance }) => ({
-      accountId: account.id,
-      name: account.name,
-      type: account.type,
-      amount: round(Math.abs(balance)),
-      share: total === 0 ? 0 : Math.abs(balance) / total,
-    }))
-    .sort((a, b) => b.amount - a.amount);
+export async function categoryBreakdown(range: DateRange): Promise<CategoryShare[]> {
+  const { rows, dueLinks } = await loadFlows(range);
+  return categoryShares(rows, dueLinks);
 }
 
 function round(n: number, dp = 2) {

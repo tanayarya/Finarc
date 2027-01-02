@@ -7,13 +7,15 @@ import { Info, Landmark, PieChart, TrendingUp } from "lucide-react";
 import { Amount, Masked, useMaskedCompact, useMoney } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { Segmented } from "@/components/kit/segmented";
+import { buildRangeQuery, customSpan, type RangeValue } from "@/components/dashboard/range-picker";
+import { spanLabel } from "@/lib/day-span";
 import { StackedArea, type AreaLayer, type StackedPoint } from "@/components/charts/stacked-area";
 import { AreaScrub } from "@/components/charts/area-scrub";
 import { Sparkline } from "@/components/charts/sparkline";
 import { Treemap, type TreemapItem } from "@/components/charts/treemap";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { classColor } from "@/components/investments/investments-overview";
+import { classColor } from "@/components/investments/class-style";
 import { getAssetClassLabel } from "@/lib/finance/asset-classes";
 import { cn } from "@/lib/utils";
 import { DeltaChip, Fact } from "./overview-cards";
@@ -32,7 +34,33 @@ const PERIODS: Array<{ value: HistoryKind; label: string }> = [
   { value: "MONTH", label: "M" },
   { value: "YEAR", label: "Y" },
 ];
-const PERIOD_NAME: Record<HistoryKind, string> = { WEEK: "this week", MONTH: "this month", YEAR: "this year" };
+const PERIOD_NAME = { WEEK: "this week", MONTH: "this month", YEAR: "this year" } as const;
+
+/**
+ * The period a history card shows. It has its own W / M / Y choice and follows
+ * the page when the range there changes; a custom range adds itself as a choice.
+ */
+function useHistoryPeriod(range: RangeValue, initial: HistoryKind) {
+  const span = customSpan(range);
+  const [period, setPeriod] = React.useState<HistoryKind>(span ? "CUSTOM" : initial);
+  const query = buildRangeQuery(range);
+  const seen = React.useRef(query);
+  React.useEffect(() => {
+    if (seen.current === query) return;
+    seen.current = query;
+    setPeriod(range.kind);
+  }, [query, range.kind]);
+
+  // The page may have left its custom range a moment before this catches up.
+  const shown: HistoryKind = period === "CUSTOM" && !span ? initial : period;
+  return {
+    period: shown,
+    setPeriod,
+    options: span ? [...PERIODS, { value: "CUSTOM" as const, label: spanLabel(span, { short: true }) }] : PERIODS,
+    name: shown === "CUSTOM" ? spanLabel(span!) : PERIOD_NAME[shown],
+    query: shown === "CUSTOM" ? query : `kind=${shown}`,
+  };
+}
 
 /* ── Net worth over time ─────────────────────────────────────────────────── */
 
@@ -55,13 +83,21 @@ const LAYERS: AreaLayer[] = [
   { key: "liabilities", label: "Owed", color: "hsl(var(--negative-fill))", negative: true },
 ];
 
-export function NetWorthCard({ index = 0, className }: { index?: number; className?: string }) {
+export function NetWorthCard({
+  range,
+  index = 0,
+  className,
+}: {
+  range: RangeValue;
+  index?: number;
+  className?: string;
+}) {
   const money = useMoney();
   const compact = useMaskedCompact();
-  const [period, setPeriod] = React.useState<HistoryKind>("YEAR");
+  const { period, setPeriod, options, name, query } = useHistoryPeriod(range, "YEAR");
   const [filter, setFilter] = React.useState("ALL");
   const [active, setActive] = React.useState<number | null>(null);
-  const { data } = useSWR<NetWorthPoint[]>(`/api/reports/networth-history?kind=${period}&filter=${filter}`);
+  const { data } = useSWR<NetWorthPoint[]>(`/api/reports/networth-history?${query}&filter=${filter}`);
 
   // The endpoint fills the whole period, future included; stop at today.
   const points = React.useMemo(() => {
@@ -71,7 +107,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
     return past.length > 0 ? past : data.slice(0, 1);
   }, [data]);
 
-  React.useEffect(() => setActive(null), [period, filter]);
+  React.useEffect(() => setActive(null), [query, filter]);
 
   // Past investment values come from recorded snapshots where they exist; flag the rest.
   const estimated = React.useMemo(() => {
@@ -112,13 +148,13 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
         action={
           <div className="hidden items-center gap-2 @2xl:flex">
             <FilterSelect value={filter} onChange={setFilter} />
-            <Segmented options={PERIODS} value={period} onChange={setPeriod} label="Net worth period" size="sm" />
+            <Segmented options={options} value={period} onChange={setPeriod} label="Net worth period" size="sm" />
           </div>
         }
       />
       <div className="mt-4 flex flex-wrap items-center gap-2 @2xl:hidden">
         <FilterSelect value={filter} onChange={setFilter} />
-        <Segmented options={PERIODS} value={period} onChange={setPeriod} label="Net worth period" size="sm" />
+        <Segmented options={options} value={period} onChange={setPeriod} label="Net worth period" size="sm" />
       </div>
 
       {!points ? (
@@ -202,7 +238,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
                   `${p.label}: net worth ${money.format(p.total)}; accounts ${money.format(p.values.assets)}, investments ${money.format(p.values.investments)}, owed ${money.format(p.values.liabilities)}`
                 }
                 delay={0.3}
-                label={`Net worth ${PERIOD_NAME[period]}`}
+                label={`Net worth ${name}`}
               />
             ) : (
               <AreaScrub
@@ -214,7 +250,7 @@ export function NetWorthCard({ index = 0, className }: { index?: number; classNa
                 formatAxis={compact}
                 describe={(p) => `${p.label}: ${money.format(p.value)}`}
                 delay={0.3}
-                label={`${filterLabel} ${PERIOD_NAME[period]}`}
+                label={`${filterLabel} ${name}`}
               />
             )}
           </div>
@@ -268,19 +304,17 @@ function FilterSelect({ value, onChange }: { value: string; onChange: (v: string
 /* ── Cash balances, account by account ───────────────────────────────────── */
 
 export function BalancesCard({
-  initialKind,
+  range,
   index = 0,
   className,
 }: {
-  initialKind: string;
+  range: RangeValue;
   index?: number;
   className?: string;
 }) {
   const money = useMoney();
-  const [period, setPeriod] = React.useState<HistoryKind>(
-    initialKind === "WEEK" ? "WEEK" : initialKind === "YEAR" ? "YEAR" : "MONTH",
-  );
-  const { data } = useSWR<AccountHistory>(`/api/reports/account-history?kind=${period}`);
+  const { period, setPeriod, options, name, query } = useHistoryPeriod(range, range.kind);
+  const { data } = useSWR<AccountHistory>(`/api/reports/account-history?${query}`);
 
   const view = React.useMemo(() => {
     if (!data || data.series.length === 0) return null;
@@ -309,10 +343,10 @@ export function BalancesCard({
         icon={<Landmark />}
         tint="sky"
         title="Cash balances"
-        subtitle={`Savings and cash accounts, ${PERIOD_NAME[period]}`}
+        subtitle={`Savings and cash accounts, ${name}`}
         action={
           <Segmented
-            options={PERIODS}
+            options={options}
             value={period}
             onChange={setPeriod}
             label="Balances period"
@@ -322,7 +356,7 @@ export function BalancesCard({
         }
       />
       <Segmented
-        options={PERIODS}
+        options={options}
         value={period}
         onChange={setPeriod}
         label="Balances period"

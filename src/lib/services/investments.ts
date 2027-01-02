@@ -1,7 +1,7 @@
 import { fetchStockPrice } from "@/lib/services/stock-price";
 import { prisma } from "@/lib/prisma";
 import { Decimal } from "decimal.js";
-import { toMoney, ZERO } from "@/lib/money";
+import { ZERO } from "@/lib/money";
 import { calculateCharges, type ChargeRates, DEFAULT_CHARGE_RATES } from "@/lib/finance/trading-charges";
 import { assertAvailableBalance } from "@/lib/services/funds";
 import { financeDayKey, nextOccurrence, startOfFinanceDay } from "@/lib/finance/dates";
@@ -509,15 +509,27 @@ export async function getPortfolioSummary(options?: {
   captureSnapshot?: boolean;
   includeHistory?: boolean;
 }) {
-  const holdings = await prisma.holding.findMany({
-    where: { archived: false },
-    include: { account: true, sipRule: true, trades: { orderBy: { occurredAt: "asc" } } },
-  });
+  // Each relation would be a further trip to the database, so read them side by side.
+  const [holdings, trades, accounts, sipRules] = await Promise.all([
+    prisma.holding.findMany({ where: { archived: false } }),
+    prisma.trade.findMany({ where: { holding: { archived: false } }, orderBy: { occurredAt: "asc" } }),
+    prisma.account.findMany({ select: { id: true, name: true } }),
+    prisma.recurringRule.findMany({ where: { sipHoldings: { some: {} } }, select: { id: true, amount: true } }),
+  ]);
+  const accountName = new Map(accounts.map((a) => [a.id, a.name]));
+  const sipAmount = new Map(sipRules.map((r) => [r.id, Number(r.amount)]));
+  const tradesOf = new Map<string, typeof trades>();
+  for (const trade of trades) {
+    const list = tradesOf.get(trade.holdingId);
+    if (list) list.push(trade);
+    else tradesOf.set(trade.holdingId, [trade]);
+  }
 
   let totalInvested = ZERO;
   let totalCurrentValue = ZERO;
 
-  const items = holdings.map((h) => {
+  const items = holdings.map((holding) => {
+    const h = { ...holding, trades: tradesOf.get(holding.id) ?? [] };
     const units = new Decimal(h.units.toString());
     const avgPrice = new Decimal(h.avgBuyPrice.toString());
     const currentPrice = h.currentPrice ? new Decimal(h.currentPrice.toString()) : avgPrice;
@@ -557,13 +569,13 @@ export async function getPortfolioSummary(options?: {
       incomeEarned: incomeEarned.toNumber(),
       lastPriceUpdate: h.lastPriceUpdate?.toISOString() ?? null,
       accountId: h.accountId,
-      accountName: h.account.name,
+      accountName: accountName.get(h.accountId) ?? "",
       interestRate: h.interestRate ? Number(h.interestRate) : null,
       interestFreq: h.interestFreq,
       maturityDate: h.maturityDate?.toISOString() ?? null,
       bondPayoutDay: h.bondPayoutDay,
       bondTdsRate: h.bondTdsRate ? Number(h.bondTdsRate) : null,
-      recurringAmount: h.sipRule ? Number(h.sipRule.amount) : null,
+      recurringAmount: (h.sipRuleId && sipAmount.get(h.sipRuleId)) ?? null,
       purchaseDate: h.trades.find((t) => t.action === "BUY" || t.action === "SIP_BUY")?.occurredAt.toISOString() ?? h.createdAt.toISOString(),
       fixedIncomeLots: h.trades
         .filter((t) => t.action === "BUY" || t.action === "SIP_BUY")
@@ -639,6 +651,9 @@ export async function recordPortfolioSnapshot(summary?: PortfolioSnapshotInput) 
 }
 
 async function getPortfolioHistory() {
+  const fallback = getPortfolioHistoryFallback();
+  // Awaited below; without this a failure meanwhile would count as unhandled.
+  fallback.catch(() => {});
   let snapshotHistory: PortfolioHistoryPoint[] = [];
   try {
     const snapshots = await prisma.portfolioSnapshot.findMany({
@@ -656,7 +671,7 @@ async function getPortfolioHistory() {
   }
 
   const combined = new Map<string, PortfolioHistoryPoint>();
-  for (const point of [...snapshotHistory, ...(await getPortfolioHistoryFallback())]) {
+  for (const point of [...snapshotHistory, ...(await fallback)]) {
     combined.set(point.date.slice(0, 10), point);
   }
 

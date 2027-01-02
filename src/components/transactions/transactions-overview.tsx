@@ -40,13 +40,11 @@ import {
   financeMonthKey,
   financeMonthLabel,
   rangeForKind,
+  type DateRange,
 } from "@/lib/finance/dates";
 import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { isFresh } from "@/lib/fresh-items";
-
-/** Server page size cap for /api/transactions. */
-const SUMMARY_TAKE = 500;
 
 /* ── Same rules as the dashboard totals ────────────────────────────────── */
 
@@ -96,27 +94,21 @@ export interface TransactionSummary {
  */
 export function useTransactionSummary(
   filters: { type: string; accountId: string; search: string },
-  dateFrom: Date | null,
-  dateTo: Date | null,
+  period: DateRange | null,
 ): TransactionSummary {
   const month = React.useMemo(() => rangeForKind("MONTH"), []);
-  const from = dateFrom ?? month.from;
-  const to = dateTo ?? (dateFrom ? null : month.to);
+  const { from, to, label: periodLabel } = period ?? month;
 
   const params = new URLSearchParams();
   if (filters.type) params.set("type", filters.type);
   if (filters.accountId) params.set("accountId", filters.accountId);
   if (filters.search) params.set("search", filters.search);
   params.set("from", from.toISOString());
-  if (to) params.set("to", to.toISOString());
-  params.set("take", String(SUMMARY_TAKE));
+  params.set("to", to.toISOString());
+  params.set("view", "summary");
   const { data, isLoading } = useSWR<{ items: TxRow[]; total: number }>(`/api/transactions?${params.toString()}`, {
     keepPreviousData: true,
   });
-
-  const periodLabel = dateFrom
-    ? `${format(dateFrom, "MMM d")} – ${dateTo ? format(dateTo, "MMM d") : "today"}`
-    : "This month";
 
   return React.useMemo<TransactionSummary>(() => {
     const items = data?.items ?? [];
@@ -162,7 +154,7 @@ export function useTransactionSummary(
 
     // Running totals, by day for short periods and by month for long ones.
     const now = new Date();
-    const end = to && to < now ? to : now;
+    const end = to < now ? to : now;
     const points: TransactionSummary["points"] = [];
     if (from <= end) {
       const days = eachFinanceDay(from, end);
@@ -216,7 +208,7 @@ export function useTransactionSummary(
       expenseCount,
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data, isLoading, from.getTime(), to?.getTime(), periodLabel]);
+  }, [data, isLoading, from.getTime(), to.getTime(), periodLabel]);
 }
 
 /* ── Money in vs out: running totals race ──────────────────────────────── */
@@ -259,7 +251,8 @@ export function FlowRaceCard({ summary, className }: { summary: TransactionSumma
         />
       </dl>
 
-      <div className="mt-5 min-h-[22px] text-xs text-muted-foreground" aria-live="polite">
+      {/* Two lines on phones, where the hint wraps, so the chart below stays put when it appears. */}
+      <div className="mt-5 min-h-8 text-xs text-muted-foreground sm:min-h-[22px]" aria-live="polite">
         <AnimatePresence mode="wait" initial={false}>
           <motion.p
             key={point ? "scrub" : "hint"}
@@ -298,7 +291,7 @@ export function FlowRaceCard({ summary, className }: { summary: TransactionSumma
             size="compact"
             art="chart"
             icon={<TrendingUp />}
-            title={`No money in or out · ${summary.periodLabel.toLowerCase()}`}
+            title={`No money in or out · ${summary.periodLabel === "This month" ? "this month" : summary.periodLabel}`}
             description="Income and spending that match your filters will race here."
             className="h-[210px] rounded-2xl border border-dashed border-border"
           />
@@ -317,7 +310,7 @@ export function FlowRaceCard({ summary, className }: { summary: TransactionSumma
       </div>
       {!summary.complete ? (
         <p className="mt-3 text-[11px] text-muted-foreground">
-          Based on the latest {SUMMARY_TAKE} of {summary.count} transactions. Narrow the dates for exact totals.
+          Based on the latest of {summary.count} transactions. Narrow the dates for exact totals.
         </p>
       ) : null}
     </WidgetCard>

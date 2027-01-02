@@ -52,6 +52,17 @@ const fundSeries = unstable_cache(
   { revalidate: 6 * 60 * 60 },
 );
 
+/** Longest the page waits for outside price services before doing without the comparison. */
+const PATIENCE_MS = 10_000;
+
+function within<T>(ms: number, work: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`No answer within ${ms / 1000} seconds`)), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
+}
+
 const growthSince = (series: PriceSeries, day: string) =>
   series.closes[series.closes.length - 1][1] / closeOn(series.closes, day)!;
 
@@ -106,8 +117,13 @@ export async function getBenchmarkReport(): Promise<BenchmarkReport | null> {
   };
 
   try {
-    const index = await yahooSeries(benchmark.symbol, year);
-    const ready = await Promise.all(holdings.map((h) => comparable(h).catch(() => null)));
+    const [index, ready] = await within(
+      PATIENCE_MS,
+      Promise.all([
+        yahooSeries(benchmark.symbol, year),
+        Promise.all(holdings.map((h) => comparable(h).catch(() => null))),
+      ]),
+    );
     const items = compareWithIndex(
       ready.filter((h): h is NonNullable<typeof h> => h !== null),
       index.closes,

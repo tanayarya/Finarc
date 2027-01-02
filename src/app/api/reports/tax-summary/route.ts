@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, handleError } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
-import { rangeForKind, type DateRangeKind } from "@/lib/finance/dates";
+import { rangeFromParams } from "@/lib/finance/dates";
 import { serialize } from "@/lib/serialize";
 
 export const dynamic = "force-dynamic";
@@ -9,8 +9,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const kind = (sp.get("kind") ?? "YEAR") as DateRangeKind;
-    const range = rangeForKind(kind);
+    const range = rangeFromParams(sp, "YEAR");
 
     const taxTxns = await prisma.transaction.findMany({
       where: {

@@ -83,11 +83,17 @@ export async function collectCommitments() {
     .map(({ account }) => account)
     .filter((account) => account.type === "CREDIT" && account.dueDay);
 
-  for (const account of creditAccounts) {
-    const dueDate = nextCreditDueDate(account.dueDay!, today);
-    if (dueDate > horizonEnd) continue;
-
-    const amount = await computeCreditStatementPaymentAmount(account.id, dueDate);
+  // Each card is its own read, so ask for them together rather than in turn.
+  const bills = await Promise.all(
+    creditAccounts
+      .map((account) => ({ account, dueDate: nextCreditDueDate(account.dueDay!, today) }))
+      .filter(({ dueDate }) => dueDate <= horizonEnd)
+      .map(async (bill) => ({
+        ...bill,
+        amount: await computeCreditStatementPaymentAmount(bill.account.id, bill.dueDate),
+      })),
+  );
+  for (const { account, dueDate, amount } of bills) {
     if (amount.lte(0)) continue;
 
     events.push({
@@ -116,7 +122,7 @@ export async function collectCommitments() {
 }
 
 /** Longest window `typicalMonthly` looks back over, with a day to spare. */
-const USUAL_LOOKBACK_DAYS = 91;
+export const USUAL_LOOKBACK_DAYS = 91;
 
 /**
  * Read-only projection of cash movement: what is scheduled, plus spending at its

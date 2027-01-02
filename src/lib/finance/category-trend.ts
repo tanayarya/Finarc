@@ -14,7 +14,7 @@ export async function buildCategoryTrend(now = new Date()): Promise<CategoryTren
   const { from } = financeMonthRange(year, month - 13);
   const { to } = financeMonthRange(year, month - 2);
 
-  const [txns, dueLinks] = await Promise.all([
+  const [txns, names, dueLinks] = await Promise.all([
     prisma.transaction.findMany({
       where: { type: "EXPENSE", occurredAt: { gte: from, lte: to }, categoryId: { not: null }, trade: null },
       select: {
@@ -22,22 +22,24 @@ export async function buildCategoryTrend(now = new Date()): Promise<CategoryTren
         amount: true,
         occurredAt: true,
         categoryId: true,
-        category: { select: { name: true, color: true } },
       },
     }),
+    prisma.category.findMany({ select: { id: true, name: true, color: true } }),
     readDueLinks(),
   ]);
 
   const months = eachFinanceMonth(from, to).map(financeMonthKey);
   const position = new Map(months.map((key, i) => [key, i]));
+  const nameOf = new Map(names.map((c) => [c.id, c]));
   const categories = new Map<string, CategoryTrend["categories"][number]>();
   for (const t of txns) {
     const at = position.get(financeMonthKey(t.occurredAt));
-    if (!t.categoryId || !t.category || at === undefined || dueLinks.has(t.id)) continue;
+    const category = t.categoryId ? nameOf.get(t.categoryId) : undefined;
+    if (!t.categoryId || !category || at === undefined || dueLinks.has(t.id)) continue;
     const row = categories.get(t.categoryId) ?? {
       id: t.categoryId,
-      name: t.category.name,
-      color: t.category.color,
+      name: category.name,
+      color: category.color,
       values: months.map(() => 0),
     };
     row.values[at] += Number(t.amount);

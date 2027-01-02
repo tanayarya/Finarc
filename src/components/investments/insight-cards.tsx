@@ -10,7 +10,8 @@ import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
 import { Swarm } from "@/components/charts/swarm";
 import { LandingArcs, type Landing } from "@/components/charts/landing-arcs";
 import { cn } from "@/lib/utils";
-import { classColor, type HoldingItem } from "./investments-overview";
+import { classColor } from "./class-style";
+import type { HoldingItem } from "./investments-overview";
 
 const points = (v: number) => `${v > 0 ? "+" : v < 0 ? "−" : ""}${Math.abs(v).toFixed(1)} pts`;
 const day = (key: string) =>

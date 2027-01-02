@@ -1,8 +1,9 @@
 import { DueStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { loadRefs } from "@/lib/services/record-refs";
 import { financeDayKey, financeMonthKey, financeMonthRange } from "@/lib/finance/dates";
 import { occurrencesBetween } from "@/lib/finance/recurring";
-import { loadCardReport } from "@/lib/finance/card-cycles";
+import { buildCardReport, cardTransactions } from "@/lib/finance/card-cycles";
 import { clampBillingDay, withBillingDay } from "@/lib/finance/credit-cards";
 import { computeAccountBalance } from "@/lib/finance/balances";
 
@@ -94,11 +95,9 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
   const todayKey = financeDayKey(now);
   const monthAnchor = new Date(year, month, 15);
 
-  const [rules, recorded, cards, dues] = await Promise.all([
-    prisma.recurringRule.findMany({
-      where: { status: "ACTIVE" },
-      include: { account: { select: { name: true } }, category: { select: { name: true } } },
-    }),
+  const [refs, rules, recorded, cards, dues] = await Promise.all([
+    loadRefs(),
+    prisma.recurringRule.findMany({ where: { status: "ACTIVE" } }),
     prisma.transaction.findMany({
       where: { recurringRuleId: { not: null }, occurredAt: { gte: from, lte: to } },
       select: {
@@ -108,16 +107,16 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
         occurredAt: true,
         description: true,
         recurringRule: { select: { name: true } },
-        account: { select: { name: true } },
-        fromAccount: { select: { name: true } },
+        accountId: true,
+        fromAccountId: true,
       },
     }),
     prisma.account.findMany({ where: { type: "CREDIT", archived: false, dueDay: { not: null } } }),
     prisma.due.findMany({
       where: { dueDate: { gte: from, lte: to } },
-      include: { account: { select: { name: true } } },
     }),
   ]);
+  const accountName = (id: string | null) => (id ? refs.accounts.get(id)?.name : undefined);
 
   const events: BillEvent[] = [];
 
@@ -131,7 +130,7 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
       kind: "recurring",
       direction: directionOf(t.type),
       title: t.recurringRule?.name ?? t.description ?? "Recurring",
-      subtitle: t.account?.name ?? t.fromAccount?.name ?? null,
+      subtitle: accountName(t.accountId) ?? accountName(t.fromAccountId) ?? null,
       amount: round2(Number(t.amount)),
       status: "done",
       href: "/transactions",
@@ -147,7 +146,7 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
         kind: "recurring",
         direction: directionOf(rule.type),
         title: rule.name,
-        subtitle: [rule.account?.name, rule.category?.name].filter(Boolean).join(" · ") || null,
+        subtitle: [accountName(rule.accountId), rule.categoryId && refs.categories.get(rule.categoryId)?.name].filter(Boolean).join(" · ") || null,
         amount: round2(Number(rule.amount)),
         status: key < todayKey ? "pending" : "scheduled",
         href: "/recurring",
@@ -159,14 +158,20 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
   const autoPaid = new Set(
     rules.filter((r) => r.type === "CREDIT_PAYMENT" && r.toAccountId).map((r) => r.toAccountId!),
   );
-  for (const card of cards) {
+  const cardData = await Promise.all(
+    cards.map(async (card) => ({
+      card,
+      balance: card.statementDay ? null : (await computeAccountBalance(card.id)).toNumber(),
+      report: card.statementDay ? buildCardReport(card, await cardTransactions(card.id, now), now) : null,
+    })),
+  );
+  for (const { card, balance, report } of cardData) {
     const auto = autoPaid.has(card.id) ? "Auto-pay on" : null;
-    if (!card.statementDay) {
+    if (balance !== null) {
       // Without a statement day only the due date is known; estimate from today's balance.
       const due = withBillingDay(monthAnchor, clampBillingDay(card.dueDay!));
       const key = financeDayKey(due);
       if (key < todayKey) continue;
-      const balance = (await computeAccountBalance(card.id)).toNumber();
       events.push({
         id: `card-${card.id}-${key}`,
         date: key,
@@ -181,7 +186,6 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
       continue;
     }
 
-    const report = await loadCardReport(card.id, now);
     if (!report) continue;
     for (const s of report.statements) {
       const dueKey = financeDayKey(new Date(s.due));
@@ -263,7 +267,7 @@ export async function buildBillsCalendar(monthValue: string | null, now = new Da
       kind: "due",
       direction: receivable ? "in" : "out",
       title: receivable ? `${d.personName} owes you` : `Pay ${d.personName}`,
-      subtitle: [d.description, d.account?.name].filter(Boolean).join(" · ") || null,
+      subtitle: [d.description, accountName(d.accountId)].filter(Boolean).join(" · ") || null,
       amount: settled ? round2(Number(d.amount)) : remaining,
       status: settled ? "done" : key < todayKey ? (Number(d.amountSettled) > 0 ? "partial" : "overdue") : "due",
       href: "/transactions?tab=dues",

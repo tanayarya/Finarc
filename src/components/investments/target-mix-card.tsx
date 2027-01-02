@@ -18,7 +18,8 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { clamp } from "@/components/charts/geometry";
 import { cn } from "@/lib/utils";
-import { classColor, type HoldingItem } from "./investments-overview";
+import { classColor } from "./class-style";
+import type { HoldingItem } from "./investments-overview";
 
 const TRACK = 168;
 /** Faders grow with a taller card, up to here. */

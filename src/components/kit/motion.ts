@@ -1,6 +1,4 @@
 /** Shared motion presets so every widget moves with the same feel. */
-export const ease = [0.22, 1, 0.36, 1] as const;
-
 export const spring = {
   /** Cards and panels settling in. */
   soft: { type: "spring", stiffness: 260, damping: 28 },

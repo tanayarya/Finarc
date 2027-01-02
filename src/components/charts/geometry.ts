@@ -66,19 +66,6 @@ export function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
 
-/** Rounded-top rect path (rounded at the bar's free end). */
-export function barPath(x: number, y: number, width: number, height: number, radius: number, up: boolean): string {
-  const h = Math.max(0, height);
-  const r = Math.min(radius, width / 2, h);
-  if (h <= 0) return "";
-  if (up) {
-    // Rounded at the top, square at the baseline.
-    return `M${round(x)},${round(y + h)}V${round(y + r)}Q${round(x)},${round(y)} ${round(x + r)},${round(y)}H${round(x + width - r)}Q${round(x + width)},${round(y)} ${round(x + width)},${round(y + r)}V${round(y + h)}Z`;
-  }
-  // Rounded at the bottom, square at the baseline.
-  return `M${round(x)},${round(y)}V${round(y + h - r)}Q${round(x)},${round(y + h)} ${round(x + r)},${round(y + h)}H${round(x + width - r)}Q${round(x + width)},${round(y + h)} ${round(x + width)},${round(y + h - r)}V${round(y)}Z`;
-}
-
 /** Straight segments through the points. */
 export function linePath(points: Point[]): string {
   return points.map((p, i) => `${i === 0 ? "M" : "L"} ${round(p.x)} ${round(p.y)}`).join(" ");

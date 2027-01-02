@@ -4,22 +4,12 @@ import * as React from "react";
 import { format, subMonths } from "date-fns";
 import { motion, useReducedMotion } from "motion/react";
 import {
-  Banknote,
-  CalendarClock,
-  CandlestickChart,
   ChartPie,
-  Coins,
-  Gem,
   Landmark,
-  Layers,
-  LineChart,
   MoreHorizontal,
   Scale,
-  Shield,
   Sprout,
   TrendingUp,
-  Wallet,
-  type LucideIcon,
 } from "lucide-react";
 import { Amount, Masked, PrivacyToggle, useMaskedCompact, useMoney, usePrivacy } from "@/components/kit/money";
 import { WidgetCard, WidgetHeader } from "@/components/kit/widget";
@@ -42,6 +32,7 @@ import { getAssetClassLabel } from "@/lib/finance/asset-classes";
 import { eachFinanceMonth, financeMonthKey } from "@/lib/finance/dates";
 import { formatPercent } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CASH_STYLE, CLASS_STYLE, classColor } from "./class-style";
 
 /* ── Types (same shape the portfolio API returns) ───────────────────────── */
 
@@ -96,25 +87,6 @@ export interface CashAccount {
 }
 
 /* ── Shared helpers ─────────────────────────────────────────────────────── */
-
-/** Asset-class colours, in step with the type colours on Home. */
-const CLASS_STYLE: Record<string, { color: string; Icon: LucideIcon }> = {
-  STOCKS_INDIA: { color: "hsl(var(--viz-1))", Icon: CandlestickChart },
-  STOCKS_US: { color: "hsl(var(--viz-7))", Icon: CandlestickChart },
-  ETF: { color: "hsl(var(--viz-6))", Icon: Layers },
-  MUTUAL_FUND: { color: "hsl(var(--viz-5))", Icon: LineChart },
-  GOLD: { color: "hsl(45 93% 47%)", Icon: Gem },
-  SILVER: { color: "hsl(210 10% 62%)", Icon: Coins },
-  BOND: { color: "hsl(var(--viz-4))", Icon: Banknote },
-  FIXED_DEPOSIT: { color: "hsl(var(--viz-2))", Icon: Landmark },
-  RECURRING_DEPOSIT: { color: "hsl(var(--viz-2) / 0.6)", Icon: CalendarClock },
-  PROVIDENT_FUND: { color: "hsl(var(--viz-3))", Icon: Shield },
-};
-const CASH_STYLE = { color: "hsl(var(--viz-8))", Icon: Wallet };
-
-export function classColor(cls: string) {
-  return CLASS_STYLE[cls]?.color ?? "hsl(var(--muted-foreground))";
-}
 
 /** Fixed deposits, bonds and provident fund: tracked by rate, not by price. */
 export function isFixedIncome(h: HoldingItem) {

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
-import { isLocked, LEGACY_PIN } from "@/lib/services/app-lock";
+import { isLocked, LEGACY_PIN, storedPin } from "@/lib/services/app-lock";
+import { matchesPin } from "@/lib/services/pin-hash";
 
 const BASE32_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -46,17 +47,25 @@ export async function deleteSetting(key: string) {
 export async function verifyPin(pin: unknown) {
   if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) return false;
   if (!(await isLocked())) return false;
-  const storedPin = await getSetting("pin");
-  return storedPin !== undefined && safeEqual(pin, storedPin);
+  const stored = await storedPin();
+  return stored !== null && matchesPin(pin, stored);
+}
+
+/** The last answer, since checking is slow on purpose and every opened page asks. */
+let knownDefault: { stored: string; is: boolean } | null = null;
+async function isDefaultPin(stored: string | null) {
+  if (!stored) return false;
+  if (knownDefault?.stored !== stored) knownDefault = { stored, is: await matchesPin(LEGACY_PIN, stored) };
+  return knownDefault.is;
 }
 
 export async function getAuthConfig(): Promise<AuthConfig> {
   const pinEnabled = await isLocked();
-  const [totpSecret, credentials, savedPrimaryMethod, pin] = await Promise.all([
+  const [totpSecret, credentials, savedPrimaryMethod, pinIsDefault] = await Promise.all([
     getSetting("authTotpSecret"),
     getWebAuthnCredentials(),
     getSetting("authPrimaryMethod"),
-    getSetting("pin"),
+    storedPin().then(isDefaultPin),
   ]);
   const totpEnabled = Boolean(totpSecret);
   const authPrimaryMethod: AuthPrimaryMethod = savedPrimaryMethod === "totp" && totpEnabled ? "totp" : "pin";
@@ -64,7 +73,7 @@ export async function getAuthConfig(): Promise<AuthConfig> {
   return {
     authPrimaryMethod,
     pinEnabled,
-    pinIsDefault: pin === LEGACY_PIN,
+    pinIsDefault,
     totpEnabled,
     webAuthnEnabled: credentials.length > 0,
     webAuthnCredentials: credentials.map(({ id, name, createdAt, lastUsedAt }) => ({ id, name, createdAt, lastUsedAt })),

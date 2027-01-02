@@ -4,7 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import useSWR from "swr";
 import { AnimatePresence, motion } from "motion/react";
-import { CalendarDays, ChevronLeft, ChevronRight, CreditCard, FileText, HandCoins, Repeat } from "lucide-react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, CreditCard, FileText, HandCoins, Repeat } from "lucide-react";
 import type { BillEvent, BillsCalendar, BillStatus } from "@/lib/finance/bills-calendar";
 import { Masked, useMoney } from "@/components/kit/money";
 import { IconChip, WidgetCard, WidgetHeader, type Tint } from "@/components/kit/widget";
@@ -103,6 +103,74 @@ const STATUS_TONE: Partial<Record<BillStatus, string>> = {
   pending: "bg-caution-fill/15 text-caution",
 };
 
+/* ── Month and year, each a list, so any month is two taps away ──────────── */
+
+const JUMP_YEARS = 10;
+
+function MonthJump({
+  month,
+  thisYear,
+  onJump,
+}: {
+  month: string;
+  thisYear: number;
+  onJump: (month: string) => void;
+}) {
+  const [year, number] = month.split("-");
+  const first = Math.min(thisYear - JUMP_YEARS, Number(year));
+  const last = Math.max(thisYear + JUMP_YEARS, Number(year));
+  const years = Array.from({ length: last - first + 1 }, (_, i) => `${first + i}`);
+  const months = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+  return (
+    <span className="-ml-1.5 flex items-center gap-0.5">
+      <JumpList
+        label="Month"
+        value={number}
+        options={months.map((m) => ({ value: m, label: label(`2000-${m}-01`, { month: "long" }) }))}
+        onChange={(m) => onJump(`${year}-${m}`)}
+      />
+      <JumpList
+        label="Year"
+        value={year}
+        options={years.map((y) => ({ value: y, label: y }))}
+        onChange={(y) => onJump(`${y}-${number}`)}
+      />
+    </span>
+  );
+}
+
+/** The browser's own list lies unseen over its label, as in the date calendar, so phones open their own picker. */
+function JumpList({
+  label: name,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <span className="relative inline-flex items-center gap-1 rounded-lg px-1.5 py-0.5 transition-colors hover:bg-accent [&:has(select:focus-visible)]:ring-2 [&:has(select:focus-visible)]:ring-ring">
+      <span>{options.find((o) => o.value === value)?.label}</span>
+      <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+      <select
+        aria-label={name}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 h-full w-full cursor-pointer appearance-none bg-popover text-base text-popover-foreground opacity-0"
+      >
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </span>
+  );
+}
+
 /* ── Card ─────────────────────────────────────────────────────────────────── */
 
 export function BillsCalendarCard({ index = 0, className }: { index?: number; className?: string }) {
@@ -129,8 +197,8 @@ export function BillsCalendarCard({ index = 0, className }: { index?: number; cl
   const selectedDay = monthKeyOf(selected) === month ? Number(selected.slice(8)) : null;
   const focusDay = selectedDay ?? (monthKeyOf(today) === month ? Number(today.slice(8)) : 1);
 
-  const go = (by: number) => {
-    const next = shiftMonth(month, by);
+  const go = (by: number) => show(shiftMonth(month, by));
+  const show = (next: string) => {
     setMonth(next);
     setSelected(monthKeyOf(today) === next ? today : dayKey(next, 1));
   };
@@ -206,7 +274,7 @@ export function BillsCalendarCard({ index = 0, className }: { index?: number; cl
 
       <div className="mt-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <h4 className="text-lg font-semibold tracking-[-0.02em]" aria-live="polite">
-          {label(`${month}-01`, { month: "long", year: "numeric" })}
+          <MonthJump month={month} thisYear={Number(today.slice(0, 4))} onJump={show} />
         </h4>
         <dl className="grid grid-cols-3 gap-x-5">
           {[

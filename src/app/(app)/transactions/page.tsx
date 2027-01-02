@@ -3,14 +3,14 @@
 import * as React from "react";
 import useSWR, { mutate } from "swr";
 import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarIcon, Plus, Receipt, Search, X } from "lucide-react";
-import { format } from "date-fns";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Calendar } from "@/components/ui/calendar";
+import { RangeCalendar, usePreloadRangeCalendar } from "@/components/ui/range-calendar-lazy";
+import { spanLabel, type DaySpan } from "@/lib/day-span";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { TransactionDialog } from "@/components/transactions/transaction-dialog";
@@ -28,6 +28,7 @@ import { useCurrency } from "@/components/currency-provider";
 import { useAppSettings } from "@/hooks/use-settings";
 import { useAccounts } from "@/hooks/use-data";
 import { delJson } from "@/lib/fetcher";
+import { financeDayOf, rangeForKind } from "@/lib/finance/dates";
 import { cn } from "@/lib/utils";
 import type { TransactionRow } from "@/hooks/use-data";
 
@@ -71,8 +72,9 @@ function TransactionsView() {
   const [accountId, setAccountId] = React.useState<string>("");
   const [search, setSearch] = React.useState("");
   const [debounced, setDebounced] = React.useState("");
-  const [dateFrom, setDateFrom] = React.useState<Date | null>(null);
-  const [dateTo, setDateTo] = React.useState<Date | null>(null);
+  const [dates, setDates] = React.useState<DaySpan | null>(null);
+  const [datesOpen, setDatesOpen] = React.useState(false);
+  usePreloadRangeCalendar();
   const [page, setPage] = React.useState(0);
   const pageSize = 50;
 
@@ -81,17 +83,25 @@ function TransactionsView() {
     return () => clearTimeout(t);
   }, [search]);
 
+  // From the start of the first day to the end of the last, so both days count.
+  const period = React.useMemo(
+    () => (dates ? rangeForKind("CUSTOM", { from: financeDayOf(dates.from), to: financeDayOf(dates.to) }) : null),
+    [dates],
+  );
+
   const params = new URLSearchParams();
   if (type) params.set("type", type);
   if (accountId) params.set("accountId", accountId);
   if (debounced) params.set("search", debounced);
-  if (dateFrom) params.set("from", dateFrom.toISOString());
-  if (dateTo) params.set("to", dateTo.toISOString());
+  if (period) {
+    params.set("from", period.from.toISOString());
+    params.set("to", period.to.toISOString());
+  }
   params.set("take", String(pageSize));
   params.set("skip", String(page * pageSize));
 
   const { data, isLoading } = useSWR<ListResponse>(`/api/transactions?${params.toString()}`);
-  const summary = useTransactionSummary({ type, accountId, search: debounced }, dateFrom, dateTo);
+  const summary = useTransactionSummary({ type, accountId, search: debounced }, period);
 
   const onDelete = async (tx: TransactionRow) => {
     const ok = await confirm({
@@ -125,15 +135,14 @@ function TransactionsView() {
 
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const filtersActive = Boolean(type || accountId || debounced || dateFrom || dateTo);
+  const filtersActive = Boolean(type || accountId || debounced || dates);
   const nothingYet = !isLoading && !!data && total === 0 && !filtersActive;
   const clearFilters = () => {
     setType("");
     setAccountId("");
     setSearch("");
     setDebounced("");
-    setDateFrom(null);
-    setDateTo(null);
+    setDates(null);
     setPage(0);
   };
 
@@ -241,46 +250,40 @@ function TransactionsView() {
                       ))}
                     </SelectContent>
                   </Select>
-                  <Popover>
+                  <Popover open={datesOpen} onOpenChange={setDatesOpen}>
                     <PopoverTrigger asChild>
                       <Button
                         variant="outline"
-                        className={cn("h-10 shrink-0 gap-1.5 rounded-full px-3.5", dateFrom && "border-foreground/30")}
+                        className={cn("h-10 shrink-0 gap-1.5 rounded-full px-3.5", dates && "border-foreground/30")}
                       >
                         <CalendarIcon className="h-4 w-4" />
-                        <span className="max-sm:sr-only">
-                          {dateFrom
-                            ? `${format(dateFrom, "MMM d")}${dateTo ? ` – ${format(dateTo, "MMM d")}` : ""}`
-                            : "Date range"}
-                        </span>
+                        <span className="max-sm:sr-only">{dates ? spanLabel(dates) : "Date range"}</span>
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent align="end" className="w-auto p-0">
-                      <Calendar
-                        mode="range"
-                        numberOfMonths={2}
-                        selected={dateFrom ? { from: dateFrom, to: dateTo ?? undefined } : undefined}
-                        onSelect={(r) => {
-                          setDateFrom(r?.from ?? null);
-                          setDateTo(r?.to ?? null);
+                      <RangeCalendar
+                        value={dates ?? undefined}
+                        onSelect={(span) => {
+                          setDates(span);
                           setPage(0);
+                          setDatesOpen(false);
                         }}
+                        footer={
+                          dates ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => {
+                                setDates(null);
+                                setPage(0);
+                                setDatesOpen(false);
+                              }}
+                            >
+                              Clear dates
+                            </Button>
+                          ) : null
+                        }
                       />
-                      {dateFrom && (
-                        <div className="border-t px-3 py-2">
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            onClick={() => {
-                              setDateFrom(null);
-                              setDateTo(null);
-                              setPage(0);
-                            }}
-                          >
-                            Clear dates
-                          </Button>
-                        </div>
-                      )}
                     </PopoverContent>
                   </Popover>
                 </div>

@@ -373,7 +373,7 @@ export function BudgetScoreCard({
         icon={<Target />}
         tint="lime"
         title="Budget scorecard"
-        subtitle="Full means used up"
+        subtitle="Budgets running now. Full means used up"
         action={
           focus ? (
             <p className="text-right">

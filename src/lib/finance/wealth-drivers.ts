@@ -1,7 +1,9 @@
 import type { TradeAction } from "@prisma/client";
 
+import { ledgerBetween } from "@/lib/finance/balances";
+import type { DateRange } from "@/lib/finance/dates";
 import { balancesAtCutoffs } from "@/lib/finance/history";
-import { buildNetWorthHistory, rollingYear } from "@/lib/finance/history-reports";
+import { buildNetWorthHistory, customPoints, rollingYear } from "@/lib/finance/history-reports";
 import { prisma } from "@/lib/prisma";
 
 export interface DriverPoint {
@@ -86,12 +88,16 @@ export function splitDrivers(inputs: DriverInput[], trades: DriverTrade[]): Weal
   return { points, broughtIn: round(last.broughtIn), payouts: round(last.payouts) };
 }
 
-/** Read-only: what moved net worth over the last 12 months. */
-export async function buildWealthDrivers(now = new Date()): Promise<WealthDrivers> {
-  const { cutoffs } = rollingYear(now);
-  const [history, loans, trades, firstTxn] = await Promise.all([
-    buildNetWorthHistory("ROLLING", "ALL", now),
-    prisma.account.findMany({ where: { archived: false, type: "LOAN" } }),
+/** Read-only: what moved net worth over the last 12 months, or over `custom`. */
+export async function buildWealthDrivers(
+  now = new Date(),
+  custom?: Pick<DateRange, "from" | "to">,
+): Promise<WealthDrivers> {
+  const cutoffs = custom ? customPoints(custom, now).map((p) => p.cutoff) : rollingYear(now).cutoffs;
+  const loan = { type: "LOAN", archived: false } as const;
+  const [history, loans, trades, firstTxn, loanLedger] = await Promise.all([
+    buildNetWorthHistory("ROLLING", "ALL", now, custom),
+    prisma.account.findMany({ where: loan }),
     prisma.trade.findMany({
       select: {
         action: true,
@@ -105,17 +111,11 @@ export async function buildWealthDrivers(now = new Date()): Promise<WealthDriver
       orderBy: { occurredAt: "asc" },
     }),
     prisma.transaction.findFirst({ orderBy: { occurredAt: "asc" }, select: { occurredAt: true } }),
+    ledgerBetween(cutoffs[0], cutoffs[cutoffs.length - 1], {
+      OR: [{ account: loan }, { fromAccount: loan }, { toAccount: loan }],
+    }),
   ]);
-  const loanIds = loans.map((l) => l.id);
-  const loanTxns = await prisma.transaction.findMany({
-    where: {
-      occurredAt: { lte: cutoffs[cutoffs.length - 1] },
-      OR: [{ accountId: { in: loanIds } }, { fromAccountId: { in: loanIds } }, { toAccountId: { in: loanIds } }],
-    },
-    select: { type: true, amount: true, accountId: true, fromAccountId: true, toAccountId: true, occurredAt: true },
-    orderBy: { occurredAt: "asc" },
-  });
-  const loanBalances = balancesAtCutoffs(loans, loanTxns, cutoffs).map((map) =>
+  const loanBalances = balancesAtCutoffs(loans.map(loanLedger.startingAt), loanLedger.txns, cutoffs).map((map) =>
     [...map.values()].reduce((sum, balance) => sum + balance.toNumber(), 0),
   );
 

@@ -27,34 +27,14 @@ export function sub(a: string | number | Decimal | Prisma.Decimal, b: string | n
   return toMoney(a).minus(toMoney(b));
 }
 
-export function neg(a: string | number | Decimal | Prisma.Decimal): Money {
-  return toMoney(a).negated();
-}
-
 export function abs(a: string | number | Decimal | Prisma.Decimal): Money {
   return toMoney(a).abs();
-}
-
-export function gt(a: string | number | Decimal | Prisma.Decimal, b: string | number | Decimal | Prisma.Decimal): boolean {
-  return toMoney(a).greaterThan(toMoney(b));
-}
-
-export function gte(a: string | number | Decimal | Prisma.Decimal, b: string | number | Decimal | Prisma.Decimal): boolean {
-  return toMoney(a).greaterThanOrEqualTo(toMoney(b));
-}
-
-export function lte(a: string | number | Decimal | Prisma.Decimal, b: string | number | Decimal | Prisma.Decimal): boolean {
-  return toMoney(a).lessThanOrEqualTo(toMoney(b));
 }
 
 export function ratio(a: string | number | Decimal | Prisma.Decimal, b: string | number | Decimal | Prisma.Decimal): number {
   const denom = toMoney(b);
   if (denom.isZero()) return 0;
   return toMoney(a).div(denom).toNumber();
-}
-
-export function moneyToString(m: Money | string | number | Prisma.Decimal | null | undefined): string {
-  return toMoney(m).toFixed(2);
 }
 
 export function moneyToNumber(m: Money | string | number | Prisma.Decimal | null | undefined): number {

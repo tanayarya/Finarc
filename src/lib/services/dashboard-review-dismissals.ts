@@ -1,5 +1,6 @@
 import { startOfMonth } from "date-fns";
 
+import { financeDayKey } from "@/lib/finance/dates";
 import { prisma } from "@/lib/prisma";
 
 const DISMISSED_REVIEW_KEY = "dashboardReviewDismissedMarkers";
@@ -14,7 +15,7 @@ export function dashboardReviewDismissMarker(
   return [
     kind,
     entityId,
-    startOfMonth(date).toISOString().slice(0, 10),
+    financeDayKey(startOfMonth(date)),
   ].join(":");
 }
 

@@ -7,6 +7,7 @@ import { BarChart3 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { cn } from "@/lib/utils";
 import { RangePicker, buildRangeQuery, type RangeValue } from "@/components/dashboard/range-picker";
 import { PrivacyProvider } from "@/components/kit/money";
 import { periodsOf, type CashflowData, type ComparisonData, type ReportData } from "@/components/reports/report-data";
@@ -34,6 +35,9 @@ import { DriversCard } from "@/components/reports/drivers-card";
 import { HabitsCard } from "@/components/reports/habits-card";
 import { BalancesCard, DistributionCard, NetWorthCard } from "@/components/reports/wealth-cards";
 
+/** The last range stays on screen, dimmed, while the next one loads. */
+const KEEP = { keepPreviousData: true };
+
 export default function ReportsPage() {
   return (
     <PrivacyProvider>
@@ -46,9 +50,11 @@ function ReportsView() {
   const [range, setRange] = React.useState<RangeValue>({ kind: "MONTH" });
   const [tab, setTab] = React.useState("overview");
   const query = buildRangeQuery(range);
-  const { data, isLoading, error, mutate } = useSWR<ReportData>(`/api/reports/summary?${query}`);
-  const { data: comparison } = useSWR<ComparisonData>(`/api/reports/comparison?${query}`);
-  const { data: cashflow } = useSWR<CashflowData>(`/api/reports/cashflow?${query}`);
+  const { data, isLoading, error, mutate } = useSWR<ReportData>(`/api/reports/summary?${query}`, KEEP);
+  const { data: comparison } = useSWR<ComparisonData>(`/api/reports/comparison?${query}`, KEEP);
+  const { data: cashflow } = useSWR<CashflowData>(`/api/reports/cashflow?${query}`, KEEP);
+
+  const refreshing = isLoading && !!data;
 
   const shape = React.useMemo(() => (data ? periodsOf(data) : null), [data]);
   const model = React.useMemo(() => (cashflow ? cashflowModel(cashflow) : null), [cashflow]);
@@ -63,7 +69,12 @@ function ReportsView() {
         <RangePicker value={range} onChange={setRange} />
       </div>
 
-      <Tabs value={tab} onValueChange={setTab}>
+      <Tabs
+        value={tab}
+        onValueChange={setTab}
+        aria-busy={refreshing}
+        className={cn("transition-opacity duration-300", refreshing && "opacity-60")}
+      >
         <TabsList className="grid w-full grid-cols-4 sm:inline-grid sm:w-auto sm:grid-cols-none">
           <TabsTrigger value="overview" className="min-w-0 px-2 sm:min-w-[5.5rem] sm:px-4">
             Overview
@@ -150,10 +161,10 @@ function ReportsView() {
         </TabsContent>
 
         <TabsContent value="wealth" className="mt-5 space-y-5">
-          <NetWorthCard index={0} />
-          <DriversCard index={1} />
+          <NetWorthCard range={range} index={0} />
+          <DriversCard range={range} index={1} />
           <div className="grid gap-5 lg:grid-cols-2">
-            <BalancesCard initialKind={range.kind} index={2} />
+            <BalancesCard range={range} index={2} />
             <DistributionCard index={3} />
           </div>
         </TabsContent>

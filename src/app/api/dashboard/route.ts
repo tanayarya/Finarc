@@ -1,11 +1,7 @@
 import { NextRequest } from "next/server";
 import { ok, handleError } from "@/lib/api";
-import { rangeForKind, previousRange, type DateRangeKind } from "@/lib/finance/dates";
-import {
-  totalsForRange,
-  incomeExpenseSeries,
-  categoryBreakdown,
-} from "@/lib/finance/analytics";
+import { financeDayKey, previousRange, rangeFromParams } from "@/lib/finance/dates";
+import { categoryShares, flowSeries, flowsIn, loadFlows, summariseFlows } from "@/lib/finance/analytics";
 import { computeNetWorth } from "@/lib/finance/balances";
 import { computeBudgetProgress } from "@/lib/finance/budgets";
 import { upcomingRecurring } from "@/lib/finance/recurring";
@@ -13,6 +9,8 @@ import { getPortfolioSummary } from "@/lib/services/investments";
 import { pendingSavingsInterestReviews } from "@/lib/services/savings-interest";
 import { pendingBondInterestReviews } from "@/lib/services/bond-interest";
 import { dashboardReviewDismissMarker, getDismissedDashboardReviewMarkers } from "@/lib/services/dashboard-review-dismissals";
+import { readDueLinks } from "@/lib/finance/due-links";
+import { loadRefs, withRefs } from "@/lib/services/record-refs";
 import { prisma } from "@/lib/prisma";
 import { serialize } from "@/lib/serialize";
 import { ZERO } from "@/lib/money";
@@ -24,50 +22,38 @@ export const dynamic = "force-dynamic";
 export async function GET(req: NextRequest) {
   try {
     const sp = req.nextUrl.searchParams;
-    const kind = (sp.get("kind") ?? "MONTH") as DateRangeKind;
-    const fromStr = sp.get("from");
-    const toStr = sp.get("to");
-    const range = rangeForKind(kind, {
-      from: fromStr ? new Date(fromStr) : undefined,
-      to: toStr ? new Date(toStr) : undefined,
-    });
+    const range = rangeFromParams(sp);
     const prev = previousRange(range);
+    const shared = { refs: loadRefs(), dueLinks: readDueLinks() };
 
     const [
       netWorth,
-      totals,
-      previousTotals,
-      series,
-      categories,
+      { rows: flows, dueLinks },
       budgets,
+      refs,
       recentTxns,
       upcoming,
       savingsInterestReviews,
       bondInterestReviews,
       dismissedReviewMarkers,
-      creditAccounts,
       portfolio,
       maturedHoldingsRaw,
     ] = await Promise.all([
       computeNetWorth(),
-      totalsForRange(range),
-      totalsForRange(prev),
-      incomeExpenseSeries(range),
-      categoryBreakdown(range),
-      computeBudgetProgress(),
+      // The earlier period ends where this one starts, so one read covers both.
+      loadFlows({ from: prev.from, to: range.to }, shared),
+      computeBudgetProgress(new Date(), shared),
+      shared.refs,
       prisma.transaction.findMany({
         orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
         take: 9,
-        include: { category: true, account: true, fromAccount: true, toAccount: true },
       }),
       upcomingRecurring(new Date(), addDays(new Date(), 14)),
       pendingSavingsInterestReviews(),
       pendingBondInterestReviews(),
       getDismissedDashboardReviewMarkers(),
-      prisma.account.findMany({
-        where: { archived: false, type: { in: ["CREDIT", "LOAN"] } },
-      }),
-      getPortfolioSummary().catch(() => ({
+      // The value history is only drawn on the Investments page.
+      getPortfolioSummary({ includeHistory: false }).catch(() => ({
         totalInvested: 0,
         totalCurrentValue: 0,
         totalPnl: 0,
@@ -86,9 +72,12 @@ export async function GET(req: NextRequest) {
         },
         orderBy: { maturityDate: "asc" },
         take: 5,
-        include: { account: true },
       }),
     ]);
+
+    const rangeFlows = flowsIn(flows, range);
+    const totals = summariseFlows(rangeFlows, dueLinks);
+    const previousTotals = summariseFlows(flowsIn(flows, prev), dueLinks);
 
     // computeNetWorth already reads every ledger entry. Reuse that result instead
     // of scanning the full ledger a second time solely for this distribution.
@@ -116,14 +105,15 @@ export async function GET(req: NextRequest) {
       return !dismissedReviewMarkers.has(marker);
     });
     const visibleSavingsInterestReviews = savingsInterestReviews.filter((r) => {
-      const marker = dashboardReviewDismissMarker("savingsInterest", `${r.accountId}:${r.periodStart.toISOString().slice(0, 10)}:${r.periodEnd.toISOString().slice(0, 10)}`, new Date());
+      const marker = dashboardReviewDismissMarker("savingsInterest", `${r.accountId}:${financeDayKey(r.periodStart)}:${financeDayKey(r.periodEnd)}`, new Date());
       return !dismissedReviewMarkers.has(marker);
     });
     const visibleBondInterestReviews = bondInterestReviews.filter((r) => {
-      const marker = dashboardReviewDismissMarker("bondInterest", `${r.holdingId}:${r.periodStart.toISOString().slice(0, 10)}:${r.periodEnd.toISOString().slice(0, 10)}`, new Date());
+      const marker = dashboardReviewDismissMarker("bondInterest", `${r.holdingId}:${financeDayKey(r.periodStart)}:${financeDayKey(r.periodEnd)}`, new Date());
       return !dismissedReviewMarkers.has(marker);
     });
-    const creditObligations = creditAccounts
+    const creditObligations = [...refs.accounts.values()]
+      .filter((a) => !a.archived && (a.type === "CREDIT" || a.type === "LOAN"))
       .map((a) => {
         const rawBalance = netWorth.byAccount.find((b) => b.accountId === a.id)?.balance ?? ZERO;
         const dueBalance = rawBalance.isNegative() ? ZERO : rawBalance;
@@ -162,8 +152,8 @@ export async function GET(req: NextRequest) {
         previousExpense: previousTotals.expense.toFixed(2),
         previousNet: previousTotals.net.toFixed(2),
       },
-      series,
-      categoryBreakdown: categories,
+      series: flowSeries(range, rangeFlows, dueLinks),
+      categoryBreakdown: categoryShares(rangeFlows, dueLinks),
       accountDistribution,
       budgets: budgets.map((p) => ({
         id: p.budget.id,
@@ -177,7 +167,7 @@ export async function GET(req: NextRequest) {
         period: p.budget.period,
       })),
       creditObligations,
-      recentTransactions: serialize(recentTxns),
+      recentTransactions: serialize(recentTxns.map((t) => withRefs(t, refs))),
       upcomingRecurring: upcoming.map((u) => ({
         ruleId: u.rule.id,
         name: u.rule.name,
@@ -195,6 +185,10 @@ export async function GET(req: NextRequest) {
           acc[h.type] = (acc[h.type] ?? 0) + h.currentValue;
           return acc;
         }, {}),
+        investedByType: portfolio.holdings.reduce<Record<string, number>>((acc, h) => {
+          acc[h.type] = (acc[h.type] ?? 0) + h.invested;
+          return acc;
+        }, {}),
       },
       maturedHoldings: maturedHoldings.map((h) => {
         const principal = h.principalAmount
@@ -205,7 +199,7 @@ export async function GET(req: NextRequest) {
           name: h.name,
           assetClass: h.assetClass,
           type: h.type,
-          accountName: h.account.name,
+          accountName: refs.accounts.get(h.accountId)?.name ?? "",
           maturityDate: h.maturityDate?.toISOString() ?? null,
           principal,
           interestFreq: h.interestFreq,
@@ -221,7 +215,7 @@ export async function GET(req: NextRequest) {
         periodEnd: r.periodEnd.toISOString(),
         dueDate: r.dueDate.toISOString(),
         amount: r.amount.toFixed(2),
-        dismissMarker: dashboardReviewDismissMarker("savingsInterest", `${r.accountId}:${r.periodStart.toISOString().slice(0, 10)}:${r.periodEnd.toISOString().slice(0, 10)}`, new Date()),
+        dismissMarker: dashboardReviewDismissMarker("savingsInterest", `${r.accountId}:${financeDayKey(r.periodStart)}:${financeDayKey(r.periodEnd)}`, new Date()),
       })),
       bondInterestReviews: visibleBondInterestReviews.map((r) => ({
         holdingId: r.holdingId,
@@ -237,7 +231,7 @@ export async function GET(req: NextRequest) {
         grossInterest: r.grossInterest.toFixed(2),
         tdsAmount: r.tdsAmount.toFixed(2),
         netAmount: r.netAmount.toFixed(2),
-        dismissMarker: dashboardReviewDismissMarker("bondInterest", `${r.holdingId}:${r.periodStart.toISOString().slice(0, 10)}:${r.periodEnd.toISOString().slice(0, 10)}`, new Date()),
+        dismissMarker: dashboardReviewDismissMarker("bondInterest", `${r.holdingId}:${financeDayKey(r.periodStart)}:${financeDayKey(r.periodEnd)}`, new Date()),
       })),
     });
   } catch (e) {

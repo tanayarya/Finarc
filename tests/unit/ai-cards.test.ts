@@ -1,12 +1,13 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { cardsForQuestion, readReply, rowsCovered, shapeReply, splitAmounts } from "@/lib/ai-cards";
+import { amountOf, cardsForQuestion, readReply, rowsCovered, shapeReply, splitAmounts } from "@/lib/ai-cards";
 
 describe("Assistant answers", () => {
   test("the SHOW line picks the cards and never reaches the reader", () => {
     assert.deepEqual(readReply("You are over on one budget.\nSHOW: budgets, spending", "hi"), {
       reply: "You are over on one budget.",
       cards: ["budgets", "spending"],
+      next: [],
     });
     assert.deepEqual(readReply("Hello.\n**SHOW: none**", "budget?").cards, []);
     assert.deepEqual(readReply("Ok.\nshow: spending, made-up, cards, networth", "x").cards, ["spending", "cards"]);
@@ -18,6 +19,28 @@ describe("Assistant answers", () => {
     assert.deepEqual(cardsForQuestion("What's due next?"), ["upcoming"]);
     assert.deepEqual(cardsForQuestion("What am I worth?"), ["networth"]);
     assert.deepEqual(cardsForQuestion("Tell me a joke"), []);
+  });
+
+  test("asking for one thing only never brings a chart that shows more", () => {
+    assert.deepEqual(readReply("₹5.\nSHOW: investments", "Only the invested amount, no returns").cards, []);
+    assert.deepEqual(readReply("₹5.\nSHOW: investments", "My funds, I don't need returns").cards, []);
+    assert.deepEqual(cardsForQuestion("amount invested without returns"), []);
+    assert.deepEqual(readReply("Fine.\nSHOW: budgets", "Why is my budget not updating?").cards, ["budgets"]);
+  });
+
+  test("the NEXT line becomes questions to tap and never reaches the reader", () => {
+    const read = readReply("You spent ₹900.\nNEXT: and last month? | **Biggest category?** | You spent what | " + "x".repeat(60) + "\nSHOW: none", "you spent what");
+    assert.equal(read.reply, "You spent ₹900.");
+    assert.deepEqual(read.next, ["And last month?", "Biggest category?"]);
+  });
+
+  test("the size of a written amount, for drawing it", () => {
+    assert.equal(amountOf("₹1,20,500.50"), 120500.5);
+    assert.equal(amountOf("₹1.2L"), 120000);
+    assert.equal(amountOf("₹3 crore"), 30000000);
+    assert.equal(amountOf("12%"), null);
+    assert.equal(amountOf("₹500 (20%)"), null);
+    assert.equal(amountOf("−₹500"), null);
   });
 
   test("a mention of 'show' inside the answer is left alone", () => {
@@ -36,6 +59,8 @@ describe("Assistant answers", () => {
     });
     assert.equal(shapeReply("Rs. 500 is due on Rent.").lead, "Rs. 500 is due on Rent.");
     assert.deepEqual(shapeReply("Net worth: ₹5L"), { lead: "Net worth: ₹5L", notes: [], rows: [] });
+    // Fund names run long; each still belongs in the list.
+    assert.equal(shapeReply("Two funds.\nParag Parikh Flexi Cap Fund - Direct Growth: ₹16,41,201.88\nAxis ELSS: ₹1,42,886").rows.length, 2);
     assert.deepEqual(shapeReply(""), { lead: "", notes: [], rows: [] });
   });
 

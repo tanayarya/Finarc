@@ -30,10 +30,6 @@ export function getAssetClassLabel(cls: string): string {
   return (ASSET_CLASSES as Record<string, { label: string }>)[cls]?.label ?? cls;
 }
 
-export function getAssetClassColor(cls: string): string {
-  return (ASSET_CLASSES as Record<string, { color: string }>)[cls]?.color ?? "hsl(var(--muted))";
-}
-
 export function getTypeForAssetClass(cls: string): string {
   return (ASSET_CLASSES as Record<string, { type: string }>)[cls]?.type ?? "STOCK";
 }

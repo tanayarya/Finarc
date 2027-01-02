@@ -14,6 +14,7 @@ const HOLDS: Record<AICard, string> = {
   upcoming: "calendar",
   cards: "card",
   investments: "bars",
+  invested: "bars",
   networth: "coin",
   cashflow: "piggy",
   accounts: "wallet",

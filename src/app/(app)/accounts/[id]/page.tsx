@@ -63,7 +63,8 @@ export default function AccountDetailPage() {
   const ledger = useAccountLedger(data?.account, data ? Number(data.balance) : 0, range);
   const confirm = useConfirm();
 
-  if (isLoading)
+  // Changing the range keeps the page up; only the first load, or another account, starts blank.
+  if (isLoading && data?.account.id !== params.id)
     return (
       <div className="space-y-5" aria-busy="true" aria-label="Loading account">
         <div className="shimmer h-10 w-64 rounded-full" />

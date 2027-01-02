@@ -267,16 +267,3 @@ export const vaultDocumentUpdateSchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, message: "Link a document to one record at a time" });
   }
 });
-
-export const dateRangeSchema = z
-  .object({
-    kind: z.enum(["WEEK", "MONTH", "YEAR", "CUSTOM"]).default("MONTH"),
-    from: z.coerce.date().optional(),
-    to: z.coerce.date().optional(),
-  })
-  .default({ kind: "MONTH" });
-
-export type AccountCreateInput = z.infer<typeof accountCreateSchema>;
-export type TransactionCreateInput = z.infer<typeof transactionCreateSchema>;
-export type BudgetCreateInput = z.infer<typeof budgetCreateSchema>;
-export type RecurringCreateInput = z.infer<typeof recurringCreateSchema>;

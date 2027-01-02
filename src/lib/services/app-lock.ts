@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import type { Prisma } from "@prisma/client";
 import { fail } from "@/lib/api";
 import { prisma } from "@/lib/prisma";
+import { hashPin, isHashed } from "@/lib/services/pin-hash";
 import { AUTH_SESSION_COOKIE, verifyAuthSessionCookie } from "@/lib/auth-session";
 
 /**
@@ -28,14 +29,29 @@ export async function isLocked(): Promise<boolean> {
   // storing it. One that already holds data keeps that lock: an update must
   // never open somebody's finances to the internet.
   const used = OTHER_LOCKS.some(has) || (await prisma.account.count()) > 0 || (await prisma.transaction.count()) > 0;
-  if (used) await write(prisma, PIN, LEGACY_PIN);
+  if (used) await write(prisma, PIN, await hashPin(LEGACY_PIN));
   else await write(prisma, LOCK, "off");
   return used;
 }
 
+/**
+ * The stored PIN, as a hash. One saved by an older version, or brought in by an
+ * old backup, is plain digits: it is replaced the first time anything reads it.
+ */
+export async function storedPin(): Promise<string | null> {
+  const value = (await prisma.appSetting.findUnique({ where: { key: PIN } }))?.value;
+  if (!value) return null;
+  if (isHashed(value)) return value;
+  const hash = await hashPin(value);
+  // Only if it is still the same one: it may have been changed meanwhile.
+  await prisma.appSetting.updateMany({ where: { key: PIN, value }, data: { value: hash } });
+  return hash;
+}
+
 export async function turnOnLock(pin: string) {
+  const hash = await hashPin(pin);
   await prisma.$transaction(async (tx) => {
-    await write(tx, PIN, pin);
+    await write(tx, PIN, hash);
     await tx.appSetting.deleteMany({ where: { key: LOCK } });
   });
 }

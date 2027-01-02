@@ -134,10 +134,12 @@ export function AISettings() {
 
         <Separator />
 
-        <div className="flex max-w-sm items-center justify-between">
+        <div className="flex max-w-sm items-center justify-between gap-4">
           <div>
             <p className="text-sm font-medium">Share full transaction details</p>
-            <p className="text-xs text-muted-foreground">Off = AI sees only summaries. On = AI sees individual transactions.</p>
+            <p className="text-xs text-muted-foreground">
+              Off: it sees balances, holdings, budgets, upcoming bills and totals. On: it can also look up single transactions and people you lend to.
+            </p>
           </div>
           <Switch checked={shareDetails} onCheckedChange={setShareDetails} />
         </div>

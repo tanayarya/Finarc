@@ -2,9 +2,10 @@ import { prisma } from "@/lib/prisma";
 import type { Prisma } from "@prisma/client";
 import type { z } from "zod";
 import { accountCreateSchema, accountUpdateSchema } from "@/lib/validators";
-import { computeAccountBalance } from "@/lib/finance/balances";
+import { balanceFrom, ledgerSums, touching } from "@/lib/finance/balances";
 import { toMoney, ZERO } from "@/lib/money";
 import type { DateRange } from "@/lib/finance/dates";
+import { loadRefs, withRefs } from "@/lib/services/record-refs";
 import { readDueLinks, type DueLinks } from "@/lib/finance/due-links";
 
 export interface AccountPeriodInsights {
@@ -67,44 +68,27 @@ export async function updateAccount(id: string, raw: z.infer<typeof accountUpdat
 }
 
 export async function listAccountsWithBalance(options: { includeArchived?: boolean } = {}) {
-  const accounts = await prisma.account.findMany({
-    where: options.includeArchived ? undefined : { archived: false },
-    orderBy: [{ type: "asc" }, { createdAt: "asc" }],
-  });
-  const txns = await prisma.transaction.findMany({
-    select: {
-      type: true,
-      amount: true,
-      accountId: true,
-      fromAccountId: true,
-      toAccountId: true,
-    },
-  });
-  // Use shared helper for consistency
-  const { applyTxnToBalance } = await import("@/lib/finance/balances");
-  const { toMoney } = await import("@/lib/money");
-  return accounts.map((a) => {
-    let bal = toMoney(a.openingBalance);
-    for (const t of txns) bal = applyTxnToBalance(a, bal, t);
-    return { ...a, balance: bal.toFixed(2) };
-  });
+  const [accounts, sums] = await Promise.all([
+    prisma.account.findMany({
+      where: options.includeArchived ? undefined : { archived: false },
+      orderBy: [{ type: "asc" }, { createdAt: "asc" }],
+    }),
+    ledgerSums(),
+  ]);
+  return accounts.map((a) => ({ ...a, balance: balanceFrom(a, sums).toFixed(2) }));
 }
 
 export async function getAccountDetails(id: string, range?: DateRange) {
-  const account = await prisma.account.findUnique({ where: { id } });
-  if (!account) return null;
-  const accountTransactionsWhere = {
-    OR: [{ accountId: id }, { fromAccountId: id }, { toAccountId: id }],
-  };
-  const [balance, recentTxns, periodTransactions, dueLinks] = await Promise.all([
-    computeAccountBalance(id),
+  const accountTransactionsWhere = touching(id);
+  const [refs, sums, recent, periodTransactions, dueLinks] = await Promise.all([
+    loadRefs(),
+    ledgerSums(accountTransactionsWhere),
     prisma.transaction.findMany({
       where: accountTransactionsWhere,
       orderBy: [{ occurredAt: "desc" }, { createdAt: "desc" }],
       take: 25,
-      include: { category: true, account: true, fromAccount: true, toAccount: true },
     }),
-    range && (account.type === "SAVINGS" || account.type === "CREDIT")
+    range
       ? prisma.transaction.findMany({
           where: {
             AND: [
@@ -121,19 +105,31 @@ export async function getAccountDetails(id: string, range?: DateRange) {
             toAccountId: true,
             notes: true,
             categoryId: true,
-            category: { select: { id: true, name: true, color: true } },
             trade: { select: { id: true } },
           },
         })
       : Promise.resolve([]),
     readDueLinks(),
   ]);
+  const account = refs.accounts.get(id);
+  if (!account) return null;
 
   const insights = range && (account.type === "SAVINGS" || account.type === "CREDIT")
-    ? buildAccountPeriodInsights(account.type, id, range, periodTransactions, dueLinks)
+    ? buildAccountPeriodInsights(
+        account.type,
+        id,
+        range,
+        periodTransactions.map((t) => ({ ...t, category: (t.categoryId && refs.categories.get(t.categoryId)) || null })),
+        dueLinks,
+      )
     : null;
 
-  return { account, balance: balance.toFixed(2), recentTransactions: recentTxns, insights };
+  return {
+    account,
+    balance: balanceFrom(account, sums).toFixed(2),
+    recentTransactions: recent.map((t) => withRefs(t, refs)),
+    insights,
+  };
 }
 
 type InsightTransaction = {
